@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Hutch service entry point: runs the HTTP and XMPP listeners in one event loop."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import signal
+import sys
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+
+from aiohttp import web
+from aiohttp.log import access_logger
+
+from hutch.cli import BuildParser, BuildSettings
+from hutch.config import Settings
+from hutch.devices import DeviceStore
+from hutch.httpServer import CreateApp
+from hutch.xmppServer import XmppServer
+
+LOG = logging.getLogger("hutch")
+PROJECT_DIR = Path(__file__).resolve().parent
+STOP_SIGNALS = (signal.SIGINT, signal.SIGTERM)
+SHUTDOWN_TIMEOUT_SECONDS = 3
+LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
+LOG_FILE_MAX_BYTES = 5 * 1024 * 1024
+LOG_FILE_BACKUPS = 3
+EXIT_CONFIG_ERROR = 2  # start.sh does not restart on this status
+
+
+async def RunServer(settings: Settings, stopEvent: asyncio.Event) -> None:
+    """Serve until stopEvent is set, then close both listeners."""
+    store = DeviceStore(settings.allowedDevices, settings.stateDir)
+    runner = web.AppRunner(CreateApp(settings, store), shutdown_timeout=SHUTDOWN_TIMEOUT_SECONDS,
+                           access_log=access_logger if settings.accessLog else None)
+    xmpp = XmppServer(settings, store)
+    await runner.setup()
+    try:
+        await web.TCPSite(runner, settings.listenHost, settings.httpPort).start()
+        await xmpp.Start()
+        httpPort = runner.addresses[0][1]
+        LOG.info("Listening on %s: HTTP port %s, XMPP port %s, %d device(s) allowed",
+                 settings.listenHost, httpPort, xmpp.port, len(settings.allowedDevices))
+        if not settings.allowedDevices:
+            LOG.warning("No allowed devices configured: every device will be refused")
+        await stopEvent.wait()
+        LOG.info("Shutting down")
+    finally:
+        await xmpp.Stop()
+        await runner.cleanup()
+
+
+async def RunUntilSignalled(settings: Settings) -> None:
+    """Run the server until Ctrl-C (SIGINT) or SIGTERM asks for a clean exit."""
+    stopEvent = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for stopSignal in STOP_SIGNALS:
+        loop.add_signal_handler(stopSignal, stopEvent.set)
+    await RunServer(settings, stopEvent)
+
+
+def ConfigureLogging(settings: Settings) -> None:
+    """Log to the console and, if configured, to a rotating file. Raises OSError."""
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    if settings.logFile:
+        settings.logFile.parent.mkdir(parents=True, exist_ok=True)
+        handlers.append(RotatingFileHandler(settings.logFile, maxBytes=LOG_FILE_MAX_BYTES,
+                                            backupCount=LOG_FILE_BACKUPS))
+    logging.basicConfig(level=settings.logLevel, format=LOG_FORMAT, handlers=handlers, force=True)
+
+
+def Main(argv: list[str] | None = None) -> int:
+    """Return 0 on a requested stop, 2 on bad arguments or settings. Other failures raise."""
+    args = BuildParser().parse_args(argv)  # exits itself on --help or bad usage
+    try:
+        settings = BuildSettings(args, os.environ, PROJECT_DIR)
+        ConfigureLogging(settings)
+    except (ValueError, OSError) as error:
+        print(f"server.py: error: {error}", file=sys.stderr)
+        return EXIT_CONFIG_ERROR
+    try:
+        asyncio.run(RunUntilSignalled(settings))
+    except KeyboardInterrupt:
+        pass  # Ctrl-C before the signal handlers were installed
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(Main())
