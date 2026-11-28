@@ -30,6 +30,7 @@ OVERRIDES = {
     "logLevel": "HUTCH_LOG_LEVEL",
     "logFile": "HUTCH_LOG_FILE",
     "accessLog": "HUTCH_ACCESS_LOG",
+    "readyFile": "HUTCH_READY_FILE",
 }
 
 
@@ -85,6 +86,11 @@ def BuildParser() -> argparse.ArgumentParser:
                            "[HUTCH_LOG_FILE]")
     logs.add_argument("--access-log", dest="accessLog", action=argparse.BooleanOptionalAction,
                       help="log each HTTP request [HUTCH_ACCESS_LOG, default on]")
+
+    supervision = parser.add_argument_group("supervision")
+    supervision.add_argument("--ready-file", dest="readyFile", metavar="FILE", type=_CliPath,
+                             help="write this file once HTTP and XMPP are listening, for a supervisor such as "
+                                  "the Docker deployment [HUTCH_READY_FILE]")
     return parser
 
 

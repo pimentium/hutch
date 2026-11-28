@@ -18,6 +18,7 @@ from hutch.cli import BuildParser, BuildSettings
 from hutch.config import Settings
 from hutch.devices import DeviceStore
 from hutch.httpServer import CreateApp
+from hutch.ready import WriteReadyFile
 from hutch.xmppServer import XmppServer
 
 LOG = logging.getLogger("hutch")
@@ -45,6 +46,7 @@ async def RunServer(settings: Settings, stopEvent: asyncio.Event) -> None:
                  settings.listenHost, httpPort, xmpp.port, len(settings.allowedDevices))
         if not settings.allowedDevices:
             LOG.warning("No allowed devices configured: every device will be refused")
+        WriteReadyFile(settings.readyFile)  # both listeners are up: tell a supervisor (no-op without a ready file)
         await stopEvent.wait()
         LOG.info("Shutting down")
     finally:

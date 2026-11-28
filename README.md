@@ -44,8 +44,9 @@ What it cannot do on the public internet (you accepted this risk):
 
 - Python 3.11+ (developed on 3.15)
 - The **bootcode binary**: the program the bunny downloads and runs at every start. It is proprietary Violet
-  firmware, which this repo neither contains nor downloads. Put your own copy at `data/bootcode.bin`
-  (git-ignored) and pass `--bootcode`. Without it, `bc.jsp` answers 503. Known file sources and checksums:
+  firmware. The copy at `data/bootcode.bin` is committed in this repository by the owner's decision (its licence
+  status is unclear: keep the repository private); `data/bootcode.ojn.bin` is the patched fallback. Pass
+  `--bootcode data/bootcode.bin`. Without it, `bc.jsp` answers 503. Known file sources and checksums:
   [development guide](docs/DEVELOPMENT.md#bootcode).
 
 ## Run locally
@@ -53,7 +54,6 @@ What it cannot do on the public internet (you accepted this risk):
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt   # requirements.txt is enough without tests
-mkdir -p data            # place bootcode.bin here
 ./start.sh --allow-device aa:bb:cc:dd:ee:ff --bootcode data/bootcode.bin   # local check only
 ```
 
@@ -122,8 +122,30 @@ variables against the project folder.
 | `--log-level LEVEL` | `HUTCH_LOG_LEVEL` | `INFO` | DEBUG, INFO, WARNING, ERROR or CRITICAL |
 | `--log-file FILE` | `HUTCH_LOG_FILE` | none | also log to a file (5 MB, 3 old files kept) |
 | `--access-log`, `--no-access-log` | `HUTCH_ACCESS_LOG` | on | log each HTTP request |
+| `--ready-file FILE` | `HUTCH_READY_FILE` | none | write this file once HTTP and XMPP listen (used by the Docker deployment) |
 
 `start.sh --restart-delay` can also be set with the `HUTCH_RESTART_DELAY` environment variable.
+
+## Deployment (self-updating container)
+
+Hutch runs on the owner's server in one Docker container that updates itself; the server side is in the
+[minions repository](https://github.com/pimentium/minions) (role `hutch`). On every push to `main`, the workflow
+`.github/workflows/deploy.yml` runs the tests, packs the release (`hutch/`, `server.py`, `requirements.txt`,
+`data/bootcode.bin` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
+installs it, restarts hutch and goes back to the previous version when the new one does not become ready (hutch
+writes `HUTCH_READY_FILE` once HTTP and XMPP listen).
+
+One-time setup on GitHub (repository settings, Secrets and variables, Actions):
+
+| Kind | Name | Value |
+|---|---|---|
+| Variable | `DEPLOY_URL` | `https://<server>/hooks/hutch` (without it the workflow only runs the tests) |
+| Secret | `DEPLOY_SECRET` | the same value as `hutch_hook_secret` on the server |
+
+The workflow downloads the libraries for the server's Python: `PYTHON_VERSION` in the workflow must equal
+`hutch_python` of the role. The allowed MAC addresses and networks are server secrets, not part of this repository.
+The rabbit's setup field is `<public-host>/vl` (plain HTTP on port 80, XMPP on TCP 5222, both reachable only from the
+owner's network).
 
 ## Tests
 
@@ -141,4 +163,4 @@ variables against the project folder.
   `locate.jsp`, the show's URL and file structure, DNS lookup for XMPP, login and registration format, session
   order and message encoding. Details and confidence marks: [protocol notes](docs/PROTOCOL.md).
 - **Not verified on a real bunny:** all of the above, the first `bc.jsp` request (made by built-in firmware),
-  and how the show looks (ear movement, which ear is which, LED order, speed). Docker deployment has not been set up yet.
+  and how the show looks (ear movement, which ear is which, LED order, speed). The Docker deployment and its health check have not run on the real server yet.

@@ -73,6 +73,7 @@ class Settings:
     logLevel: str = "INFO"
     logFile: Path | None = None
     accessLog: bool = True
+    readyFile: Path | None = None
 
 
 def LoadSettings(env: Mapping[str, str] | None = None, baseDir: Path | None = None) -> Settings:
@@ -95,4 +96,5 @@ def LoadSettings(env: Mapping[str, str] | None = None, baseDir: Path | None = No
         logLevel=logLevel,
         logFile=_ParsePath(source.get("HUTCH_LOG_FILE", ""), baseDir),
         accessLog=_ParseFlag("HUTCH_ACCESS_LOG", source.get("HUTCH_ACCESS_LOG", "true") or "true"),
+        readyFile=_ParsePath(source.get("HUTCH_READY_FILE", ""), baseDir),
     )

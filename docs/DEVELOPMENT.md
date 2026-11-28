@@ -37,6 +37,7 @@ One process, one asyncio event loop, two listeners sharing one `DeviceStore`.
 | `hutch/packets.py` | packet framing and message scrambling |
 | `hutch/choreography.py` | `.chor` builder |
 | `hutch/welcome.py` | the welcome show and its URL parts |
+| `hutch/ready.py` | writes the ready file once both listeners run (container health) |
 
 `XmppServer.sessions` maps MAC → authenticated `BunnySession`; `SendPacket` and `PlayWelcome` are the hooks a
 future control API would use.
@@ -111,35 +112,18 @@ Expected log lines, in order. The first missing one shows where to look.
 
 Unknown requests are logged as `Unhandled request`. Check that port 80 is not taken by another program.
 
-## Deployment (Docker: not built yet)
+## Deployment (self-updating container)
 
-Postponed on purpose by the owner. Notes for that work:
+Built in the minions repository (role `hutch`, container, nginx, firewall); see README, "Deployment". What matters here:
 
-- Configure through `HUTCH_*` variables. In a container use `HUTCH_LISTEN_HOST=0.0.0.0`; `--public-host` is
-  the public DNS name. Persist the state directory (credentials and bootcode) as a volume.
-- nginx must pass **plain** HTTP (no redirect to HTTPS) and raw TCP 5222 (`stream` module).
-
-Untested example for nginx and Hutch on one machine (Hutch: `--http-port 8080 --xmpp-port 15222`):
-
-```nginx
-http {
-    server {
-        listen 80;
-        server_name bunny.example.com;
-        location /vl/    { proxy_pass http://127.0.0.1:8080; }
-        location /broad/ { proxy_pass http://127.0.0.1:8080; }
-    }
-}
-stream {
-    server {
-        listen 5222;
-        proxy_pass 127.0.0.1:15222;
-        proxy_timeout 1h;
-    }
-}
-```
-
-Add rate and connection limits when exposed to the internet.
+- The workflow packs `hutch/`, `server.py`, `requirements.txt`, `data/bootcode.bin` and `deps/` (libraries as prebuilt wheels for the
+  server's Python, `PYTHONPATH=deps`) and uploads the tarball. The release is read-only on the server, so the sources are
+  compiled in the workflow (`compileall --invalidation-mode unchecked-hash`): after changing a `.py` in a release by hand, delete its
+  `.pyc`, or the old code runs.
+- In the container: `HUTCH_LISTEN_HOST=0.0.0.0`, `HUTCH_STATE_DIR=/state` (volume), `HUTCH_BOOTCODE_PATH=data/bootcode.bin` (relative to
+  the release), `HUTCH_READY_FILE=/tmp/app-ready`, `HUTCH_ALLOWED_DEVICES` (secret), `HUTCH_PUBLIC_HOST=bunny.pimentium.com`.
+- The rabbit has no TLS: nginx passes **plain** HTTP on port 80 (`/vl/`, `/broad/` of the one host name) and raw TCP 5222 (`stream`),
+  both only for the owner's network. hutch sees nginx's address as the client; the real one is in nginx's logs.
 
 ## Open items
 
@@ -149,7 +133,7 @@ Add rate and connection limits when exposed to the internet.
 4. A way to forget a device without editing `data/devices.json` (`DeviceStore.Forget` exists, unused).
 5. `ping` pages (`rfid.jsp`, `record.jsp`, …) and button or ear events.
 6. Control API (play shows, set ears and LEDs, sound).
-7. Docker and nginx.
+7. Docker and nginx: done in the minions repository; first real deployment pending.
 8. Idea: a secret token in the server path (`host/vl/<token>`), within the 40-character field limit;
    needs a check that the built-in firmware accepts it.
 

@@ -30,7 +30,9 @@ Read before working:
 - Long option names only: no short forms or aliases (`--help`, not `-h`).
 - One `--listen-host` for both services.
 - Entry point `server.py` at the root; `start.sh` restarts it on failure only.
-- Docker and nginx files were removed; they will be built in a separate session.
+- No Dockerfile or nginx files in this repository: the server side (image, container, nginx) lives in the minions repository; this
+  repository only holds the workflow `.github/workflows/deploy.yml` (tests, release tarball, signed upload) and the ready file
+  (`--ready-file` / `HUTCH_READY_FILE`, written once HTTP and XMPP listen).
 - Public internet exposure with plain-text traffic is an accepted risk (stock firmware has no TLS).
 
 ## Design decisions
@@ -40,7 +42,9 @@ Read before working:
 - Welcome show: `CH broadcast/hutch/welcome.chor` sent on `unbind boot`, served at
   `/broad/hutch/welcome.chor` because `locate.jsp` announces `broad <public-host>/broad`.
 - `--public-host` must be a DNS name without port or path (XMPP looks it up in DNS).
-- The bootcode is proprietary, user supplied (`--bootcode`) and never committed.
+- The bootcode is proprietary. By the owner's decision (2026-11) it **is committed** (`data/bootcode.bin`, plus the patched fallback
+  `data/bootcode.ojn.bin`) so that the deployment takes it from the repository; keep the repository private. Never commit anything else
+  from `data/` (`devices.json` holds the bunnies' passwords: it is git-ignored).
 
 ## Commands
 - Run: `./start.sh --help`
