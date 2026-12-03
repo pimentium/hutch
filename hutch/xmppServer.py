@@ -278,7 +278,8 @@ class BunnySession:
         body = RESPONSE_BODY_PATTERN.search(frame)
         parsed = xmppAuth.ParseResponse(body.group(1)) if body else None
         if parsed is None:
-            LOG.warning("The login response could not be parsed")
+            LOG.warning("The login response could not be parsed: %s",
+                        xmppAuth.DescribeResponse(body.group(1)) if body else "no response body")
             return False
         mac = TryNormalizeMac(parsed.username)
         password = self._server.store.GetPassword(mac) if mac else None

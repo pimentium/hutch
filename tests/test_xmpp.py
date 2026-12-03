@@ -204,6 +204,7 @@ async def TestRejectedFrameIsLoggedWithStageAndNoSecrets(env, caplog):
             break
         await asyncio.sleep(0.02)
     assert "The login response could not be parsed" in caplog.text
+    assert "not base64" in caplog.text or "@@secret@@" not in caplog.text
     assert "the frame was not accepted in stage RESPONSE" in caplog.text
     assert "@@secret@@" not in caplog.text
 
@@ -220,3 +221,42 @@ async def TestDebugLogShowsTheDialogueWithoutSecrets(env, caplog):
     assert "Received in stage AUTH: <auth" in caplog.text
     assert BUNNY_PASSWORD not in caplog.text
     assert "rspauth" not in caplog.text
+
+
+def TestDescribeResponseHidesNoncesAndDigest():
+    body = ('username="aabbccddeeff",nonce="123",cnonce="abcdefghijklm",nc=00000001,qop=auth,'
+            'digest-uri="xmpp/h",response=0123456789abcdef0123456789abcdef,charset=utf-8')
+    text = xmppAuth.DescribeResponse(base64.b64encode(body.encode() + b"\x00").decode())
+    assert 'username="aabbccddeeff"' in text and 'digest-uri="xmpp/h"' in text and "nc=00000001" in text
+    for secret in ("123", "abcdefghijklm", "0123456789abcdef"):
+        assert secret not in text
+    assert text.count("<hidden>") == 3
+    assert "empty or not base64" in xmppAuth.DescribeResponse("%%%")
+    assert "username=" in xmppAuth.DescribeResponse(base64.b64encode(b"username=x").decode().rstrip("="))
+
+
+async def TestUnparsableResponseShowsItsShapeButNotItsSecrets(env, caplog):
+    caplog.set_level("INFO", logger="hutch.xmpp")
+    _, _, Connect = env
+    bunny = await Connect()
+    await bunny.Send(HEADER)
+    await bunny.Recv("</stream:features>")
+    await bunny.Send("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='DIGEST-MD5'/>")
+    await bunny.Recv("</challenge>")
+    body = ('username="aabbccddeeff",realm="x",nonce="999",cnonce="topsecretcnonce",nc=00000001,qop=auth,'
+            'digest-uri="xmpp/h",response=deadbeefdeadbeef,charset=utf-8')
+    await bunny.Send("<response xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>"
+                     f"{base64.b64encode(body.encode()).decode()}</response>")
+    for _ in range(100):
+        if "could not be parsed" in caplog.text:
+            break
+        await asyncio.sleep(0.02)
+    assert 'realm="x"' in caplog.text
+    assert "topsecretcnonce" not in caplog.text and "deadbeefdeadbeef" not in caplog.text
+
+
+def TestResponseWithoutBase64PaddingIsStillParsed():
+    body = ('username="aabbccddeeff",nonce="1",cnonce="abcdefghijklm",nc=00000001,qop=auth,'
+            'digest-uri="xmpp/h",response=ab,charset=utf-8x')
+    unpadded = base64.b64encode(body.encode()).decode().rstrip("=")
+    assert xmppAuth.ParseResponse(unpadded) is not None

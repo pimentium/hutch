@@ -43,10 +43,34 @@ def BuildChallenge(nonce: str) -> str:
     return base64.b64encode(text.encode()).decode()
 
 
+HIDDEN_FIELD = re.compile(r'\b(nonce|cnonce|response)=("?)[^",]*')
+
+
+def _DecodeBase64(body: str) -> bytes:
+    """Base64 decoding that also accepts a body whose '=' padding is missing."""
+    text = "".join(body.split())
+    return base64.b64decode(text + "=" * (-len(text) % 4))
+
+
+def DescribeResponse(b64Body: str) -> str:
+    """The bunny's SASL response for a log: the decoded text with the nonces and the digest hidden.
+
+    Meant for the case where the response does not parse. The username (a MAC) and the other fields are not secret.
+    """
+    try:
+        raw = _DecodeBase64(b64Body)
+    except ValueError:
+        return f"not base64 ({len(b64Body)} characters)"
+    if not raw:
+        return f"empty or not base64 ({len(b64Body)} characters)"
+    text = raw.replace(b"\x00", b"~").decode("utf-8", errors="replace")
+    return HIDDEN_FIELD.sub(lambda match: f"{match.group(1)}=<hidden>", text)[:300]
+
+
 def ParseResponse(b64Body: str) -> DigestResponse | None:
     """Decode the bunny's SASL response. Returns None if it doesn't parse."""
     try:
-        raw = base64.b64decode(b64Body).replace(b"\x00", b"").decode()
+        raw = _DecodeBase64(b64Body).replace(b"\x00", b"").decode()
     except ValueError:
         return None
     match = RESPONSE_PATTERN.search(raw)
