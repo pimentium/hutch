@@ -156,3 +156,67 @@ async def TestGarbageDoesNotCrash(env):
     other = await Connect()
     await other.Send(HEADER)
     assert "<stream:features>" in await other.Recv("</stream:features>")
+
+
+# ---- diagnostics: why a connection ended (never with secrets) -------------------------------------
+
+from hutch.xmppServer import DescribeFrame  # noqa: E402
+
+
+def TestDescribeFrameHidesSecrets():
+    assert DescribeFrame(HEADER) == "stream header"
+    registration = ("<iq to='h' type='set' id='2'><query xmlns=\"violet:iq:register\">"
+                    f"<username>{MAC}</username><password>{BUNNY_PASSWORD}</password></query></iq>")
+    described = DescribeFrame(registration)
+    assert BUNNY_PASSWORD not in described and "content hidden" in described
+    response = "<response xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>c2VjcmV0</response>"
+    described = DescribeFrame(response)
+    assert "c2VjcmV0" not in described and "<response xmlns=" in described and "content hidden" in described
+    assert "violet:iq:sources" in DescribeFrame("<iq type='get' id='7'><query xmlns='violet:iq:sources'/></iq>")
+    assert len(DescribeFrame("<iq>" + "x" * 1000 + "</iq>")) <= 200
+
+
+async def TestCloseByDeviceIsLogged(env, caplog):
+    caplog.set_level("INFO", logger="hutch.xmpp")
+    _, _, Connect = env
+    bunny = await Connect()
+    await bunny.Send(HEADER)
+    await bunny.Recv("</stream:features>")
+    bunny.writer.close()
+    for _ in range(100):
+        if "closed by the device in stage AUTH" in caplog.text:
+            break
+        await asyncio.sleep(0.02)
+    assert "closed by the device in stage AUTH" in caplog.text
+
+
+async def TestRejectedFrameIsLoggedWithStageAndNoSecrets(env, caplog):
+    caplog.set_level("INFO", logger="hutch.xmpp")
+    _, _, Connect = env
+    bunny = await Connect()
+    await bunny.Send(HEADER)
+    await bunny.Recv("</stream:features>")
+    await bunny.Send("<auth xmlns='urn:ietf:params:xml:ns:xmpp-sasl' mechanism='DIGEST-MD5'/>")
+    await bunny.Recv("</challenge>")
+    await bunny.Send("<response xmlns='urn:ietf:params:xml:ns:xmpp-sasl'>@@secret@@</response>")
+    for _ in range(100):
+        if "Closing connection" in caplog.text:
+            break
+        await asyncio.sleep(0.02)
+    assert "The login response could not be parsed" in caplog.text
+    assert "the frame was not accepted in stage RESPONSE" in caplog.text
+    assert "@@secret@@" not in caplog.text
+
+
+async def TestDebugLogShowsTheDialogueWithoutSecrets(env, caplog):
+    caplog.set_level("DEBUG", logger="hutch.xmpp")
+    _, _, Connect = env
+    bunny = await Connect()
+    await Register(bunny)
+    await bunny.Recv("</iq>")
+    await Login(bunny)
+    assert "Received in stage START: stream header" in caplog.text
+    assert "Sending: stream header" in caplog.text
+    assert "Received in stage AUTH: <auth" in caplog.text
+    assert BUNNY_PASSWORD not in caplog.text
+    assert "rspauth" not in caplog.text

@@ -105,6 +105,28 @@ def ParseIq(frame: str) -> tuple[dict[str, str], str] | None:
     return dict(ATTR_PATTERN.findall(match.group(1))), match.group(2)
 
 
+HIDDEN_CONTENT_TAGS = ("auth", "response", "challenge", "success", "failure")
+OPENING_TAG = re.compile(r"^<[^>]*>")
+DESCRIPTION_LIMIT = 200
+
+
+def DescribeFrame(frame: str) -> str:
+    """A log-safe description of a frame: never shows passwords, digests or other authentication content."""
+    text = frame.strip()
+    if text.startswith(XML_HEADER):
+        return "stream header"
+    tag = SplitterTag(text)
+    if "<password>" in text or tag in HIDDEN_CONTENT_TAGS:
+        opening = OPENING_TAG.match(text)
+        return f"{opening.group(0) if opening else '<' + tag + '>'} ({len(text)} bytes, content hidden)"
+    return " ".join(text.split())[:DESCRIPTION_LIMIT]
+
+
+def SplitterTag(text: str) -> str:
+    match = XmppSplitter.TAG_NAME.match(text)
+    return match.group(1) if match else ""
+
+
 def _Iq(attrOrder: list[str], attrs: dict[str, str], content: str | None) -> str:
     rendered = " ".join(f"{name}='{attrs[name]}'" for name in attrOrder)
     if content is None:
@@ -133,9 +155,14 @@ class BunnySession:
             while True:
                 data = await asyncio.wait_for(self._reader.read(READ_SIZE), READ_TIMEOUT_SECONDS)
                 if not data:
+                    LOG.info("Connection %s closed by the device in stage %s", peer, self._stage.name)
                     break
                 for frame in self._splitter.Feed(data):
+                    LOG.debug("Received in stage %s: %s", self._stage.name, DescribeFrame(frame))
+                    stage = self._stage.name
                     if not await self._HandleFrame(frame):
+                        LOG.warning("Closing connection %s: the frame was not accepted in stage %s: %s",
+                                    peer, stage, DescribeFrame(frame))
                         return
         except (asyncio.TimeoutError, ConnectionError, ValueError) as error:
             LOG.info("Closing connection %s: %r", peer, error)
@@ -156,6 +183,7 @@ class BunnySession:
         await self.SendPacket(BuildMessagePacket(f"CH broadcast/{WELCOME_PATH}\n"))
 
     async def _Send(self, text: str) -> None:
+        LOG.debug("Sending: %s", DescribeFrame(text))
         self._writer.write(text.encode())
         await self._writer.drain()
 
@@ -187,6 +215,7 @@ class BunnySession:
 
     async def _AuthStart(self, frame: str) -> bool:
         if not frame.startswith(XML_HEADER):
+            LOG.warning("The first frame is not an XML stream header")
             return False
         domain = self._server.domain
         await self._Send(
@@ -223,6 +252,7 @@ class BunnySession:
         parsed = ParseIq(frame)
         match = REGISTER_PATTERN.search(parsed[1]) if parsed else None
         if not parsed or parsed[0].get("type") != "set" or not match:
+            LOG.warning("Registration request not understood")
             return False
         user, password = match.groups()
         mac = TryNormalizeMac(user)
@@ -232,6 +262,7 @@ class BunnySession:
         try:
             secret = xmppAuth.DerivePassword(user, password)
         except ValueError:
+            LOG.warning("Registration refused: the password could not be decoded")
             return False
         if not self._server.store.Register(mac, secret):
             LOG.warning("Registration refused for %s: already registered", mac)
@@ -247,6 +278,7 @@ class BunnySession:
         body = RESPONSE_BODY_PATTERN.search(frame)
         parsed = xmppAuth.ParseResponse(body.group(1)) if body else None
         if parsed is None:
+            LOG.warning("The login response could not be parsed")
             return False
         mac = TryNormalizeMac(parsed.username)
         password = self._server.store.GetPassword(mac) if mac else None
@@ -263,6 +295,7 @@ class BunnySession:
 
     async def _AuthFinalAck(self, frame: str) -> bool:
         if not frame.startswith("<response"):
+            LOG.warning("Expected the final login response")
             return False
         await self._Send(f"<success xmlns='{SASL_NS}'/>")
         self._stage = Stage.NEW_STREAM
@@ -270,6 +303,7 @@ class BunnySession:
 
     async def _AuthNewStream(self, frame: str) -> bool:
         if not frame.startswith(XML_HEADER):
+            LOG.warning("Expected a new XML stream header after the login")
             return False
         domain = self._server.domain
         await self._Send(
