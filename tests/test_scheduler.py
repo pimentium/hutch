@@ -68,25 +68,29 @@ async def TestFailingRuleDoesNotStopTheOthers(caplog):
     assert calls == ["0 9 * * *", "0 * * * *"] and "failed" in caplog.text
 
 
-async def _HoursFired(start, hours):
+async def _Fired(start, hours):
+    """(rule name, time) of everything the committed configuration runs in that span."""
     config = LoadEventConfig(PROJECT_DIR / "hutch.yaml")
     scheduler, clock, fired = _Scheduler(start, config=config)
     for _ in range(hours * 60):
         clock.Advance(minutes=1)
         await scheduler.Tick()
-    return [when for _, when in fired]
+    return fired
 
 
-async def TestRepositoryChimeRunsFromNineToMidnight():
-    fired = await _HoursFired(datetime(2026, 12, 4, 8, 0, tzinfo=ZURICH), 24)
-    assert [when.hour for when in fired] == [*range(9, 24), 0]
-    assert all(when.minute == 0 for when in fired)
+DAY = [("morning tai chi", 9), *(("hourly chime", hour) for hour in range(10, 24)), ("good night", 0)]
 
 
-async def TestChimeKeepsLocalTimeAcrossSummerTimeChanges():
+async def TestRepositoryDay():
+    fired = await _Fired(datetime(2026, 12, 4, 8, 0, tzinfo=ZURICH), 24)
+    assert [(name, when.hour) for name, when in fired] == DAY
+    assert all(when.minute == 0 for _, when in fired)
+
+
+async def TestLocalTimeIsKeptAcrossSummerTimeChanges():
     for start in (datetime(2027, 3, 27, 23, 30, tzinfo=ZURICH), datetime(2027, 10, 30, 23, 30, tzinfo=ZURICH)):
-        fired = await _HoursFired(start, 26)
-        assert [when.hour for when in fired][:17] == [0, *range(9, 24), 0]
+        fired = await _Fired(start, 26)
+        assert [(name, when.hour) for name, when in fired][:17] == [("good night", 0), *DAY]
 
 
 async def TestRunWithoutRulesReturns():

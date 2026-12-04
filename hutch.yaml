@@ -14,8 +14,72 @@ events:
                 - rainbow: {duration: 2.4}
             - fade: {color: black, duration: 1.2}
 
+  # Ear positions (0-16): 0 points up, 5 is horizontal to the front, 10 hangs down, 14 is horizontal to the back.
   cron:
+    - name: morning tai chi
+      schedule: "0 9 * * *"  # 09:00
+      actions:
+        - sound: sounds/bunny2.mp3  # plays along with the animation that follows
+        - animation:  # about a minute: slow swaying ears and soft coloured light, like the original bunny's tai chi
+            steps:
+              # Get ready: ears up (they are horizontal after the night).
+              - lights_off: all
+              - ear: {position: 0, direction: backward}
+              - wait: 2
+              # Both ears bow forward and rise again, twice.
+              - repeat:
+                  times: 2
+                  steps:
+                    - together:
+                        - glide: {position: 5, direction: forward, duration: 4}
+                        - sequence:
+                            - fade: {leds: [left, right], color: blue, duration: 2}
+                            - fade: {leds: [left, right], color: black, duration: 2}
+                    - together:
+                        - glide: {position: 0, direction: backward, duration: 4}
+                        - sequence:
+                            - fade: {leds: [top, bottom], color: green, duration: 2}
+                            - fade: {leds: [top, bottom], color: black, duration: 2}
+              # The ears part, one to the front and one to the back, then change sides.
+              - together:
+                  - glide: {ears: left, position: 5, direction: forward, duration: 4}
+                  - glide: {ears: right, position: 14, direction: backward, duration: 4}
+                  - fade: {leds: left, color: yellow, duration: 4}
+              - repeat:
+                  times: 2
+                  steps:
+                    - together:
+                        - glide: {ears: left, position: 14, direction: backward, duration: 6}
+                        - glide: {ears: right, position: 5, direction: forward, duration: 6}
+                        - fade: {leds: left, color: black, duration: 3}
+                        - fade: {leds: right, color: red, duration: 3}
+                        - fade: {leds: middle, color: purple, duration: 3}
+                    - together:
+                        - glide: {ears: left, position: 5, direction: forward, duration: 6}
+                        - glide: {ears: right, position: 14, direction: backward, duration: 6}
+                        - fade: {leds: right, color: black, duration: 3}
+                        - fade: {leds: left, color: yellow, duration: 3}
+                        - fade: {leds: middle, color: black, duration: 3}
+              - together:
+                  - glide: {ears: left, position: 0, direction: backward, duration: 3}
+                  - glide: {ears: right, position: 0, direction: forward, duration: 3}
+                  - fade: {color: black, duration: 3}
+              # One slow full turn, then the lights go out.
+              - together:
+                  - rotate: {turns: 1, duration: 8}
+                  - rainbow: {duration: 8}
+              - fade: {color: black, duration: 2}
+
     - name: hourly chime
-      schedule: "0 0,9-23 * * *"  # every full hour from 09:00 to 24:00 (midnight)
+      schedule: "0 10-23 * * *"  # every full hour from 10:00 to 23:00
       actions:
         - sound: sounds/bunny1.mp3
+
+    - name: good night
+      schedule: "0 0 * * *"  # 24:00
+      actions:
+        - sound: sounds/bunny1.mp3
+        - animation:
+            steps:
+              - ear: {position: 5, direction: forward}  # horizontal; they stay so until something moves them
+              - wait: 3

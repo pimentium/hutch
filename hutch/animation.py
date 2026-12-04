@@ -1,7 +1,7 @@
 """Compiles the animation commands of the configuration file into a choreography (.chor) file.
 
-Commands run one after another. 'ear', 'light' and 'lights_off' take no time; 'wait', 'rotate', 'rainbow' and
-'fade' last for their duration; 'together' runs its commands at the same time.
+Commands run one after another. 'ear', 'light' and 'lights_off' take no time; 'wait', 'glide', 'rotate',
+'rainbow' and 'fade' last for their duration; 'together' runs its commands at the same time.
 """
 
 from __future__ import annotations
@@ -54,6 +54,12 @@ def _Choice(value: Any, choices: dict, where: str):
     if not isinstance(value, str) or value not in choices:
         raise ValueError(f"{where}: {value!r} is not one of {', '.join(choices)}")
     return choices[value]
+
+
+def _Position(value: Any, where: str) -> int:
+    if type(value) is not int or not 0 <= value < EAR_POSITIONS:
+        raise ValueError(f"{where}: position must be a whole number from 0 to {EAR_POSITIONS - 1}")
+    return value
 
 
 def _Leds(value: Any, where: str) -> list[Led]:
@@ -150,13 +156,30 @@ class _Timeline:
 
     def MoveTo(self, params: Any, start: int, where: str) -> int:
         params = CheckKeys(params, where, ("ears", "position", "direction"), ("position",))
-        position = params["position"]
-        if type(position) is not int or not 0 <= position < EAR_POSITIONS:
-            raise ValueError(f"{where}: position must be a whole number from 0 to {EAR_POSITIONS - 1}")
+        position = _Position(params["position"], where)
         direction = _Choice(params.get("direction", "forward"), DIRECTION_NAMES, where)
         for ear in _Choice(params.get("ears", "both"), EAR_NAMES, where):
             self.MoveEar(start, ear, position, direction)
         return start
+
+    def Glide(self, params: Any, start: int, where: str) -> int:
+        """Move slowly to a position: one position at a time, spread over the duration."""
+        params = CheckKeys(params, where, ("ears", "position", "direction", "duration"), ("position", "duration"))
+        position = _Position(params["position"], where)
+        duration = self.Ticks(params["duration"], where)
+        direction = _Choice(params.get("direction", "forward"), DIRECTION_NAMES, where)
+        sign = 1 if direction is Direction.FORWARD else -1
+        self.CheckEnd(start + duration, where)
+        for ear in _Choice(params.get("ears", "both"), EAR_NAMES, where):
+            origin = self.PositionAt(ear, start)
+            distance = (sign * (position - origin)) % EAR_POSITIONS
+            if duration < distance:
+                raise ValueError(f"{where}: too short for {distance} positions: at least "
+                                 f"{distance * self.tickMs / 1000} s")
+            for index in range(1, distance + 1):
+                self.MoveEar(start + round(index * duration / distance), ear,
+                             (origin + sign * index) % EAR_POSITIONS, direction)
+        return start + duration
 
     def Rotate(self, params: Any, start: int, where: str) -> int:
         params = CheckKeys(params, where, ("ears", "turns", "direction", "duration"))
@@ -234,6 +257,7 @@ COMMANDS: dict[str, Callable[[_Timeline, Any, int, str], int]] = {
     "light": _Timeline.Light,
     "lights_off": _Timeline.LightsOff,
     "ear": _Timeline.MoveTo,
+    "glide": _Timeline.Glide,
     "rotate": _Timeline.Rotate,
     "rainbow": _Timeline.Rainbow,
     "fade": _Timeline.Fade,

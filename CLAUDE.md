@@ -41,8 +41,9 @@ Read before working:
 - Events and their actions live in `hutch.yaml` (committed; `--config` / `HUTCH_CONFIG`): `login` and `cron`;
   actions `sound` and `animation`. Checked and compiled at startup; an error exits with status 2. Server settings
   stay out of that file (MACs are secrets). No actions are hard-coded.
-- Owner's choices in `hutch.yaml`: login plays `sounds/bunny3.mp3` with the ear turn and rainbow; `sounds/bunny1.mp3`
-  on every full hour from 09:00 to 24:00, `timezone: Europe/Zurich`.
+- Owner's choices in `hutch.yaml` (`timezone: Europe/Zurich`): login plays `sounds/bunny3.mp3` with the ear turn and
+  rainbow; 09:00 `bunny2.mp3` with tai chi; 10:00-23:00 hourly `bunny1.mp3`; 24:00 `bunny1.mp3`, ears horizontal.
+- Tai chi is our own animation. Do not copy the bootcode's `chordef_taichi` (proprietary).
 - Libraries: PyYAML, croniter (approved by the owner). Sounds at most 290,000 bytes (the bootcode truncates).
 - XMPP is hand written (regex frame splitter): the dialect is not standard XMPP.
 - Actions are one `10` packet (`MU` / `CH` / `MW`) sent on `unbind boot` or at a cron time; files are served at

@@ -19,14 +19,28 @@ def _Load(folder, text):
     return LoadEventConfig(path)
 
 
+def _LastEarPositions(data):
+    body = data[4:4 + int.from_bytes(data[:4], "big")]
+    positions, pos = {}, 0
+    while pos < len(body):
+        opcode = body[pos + 1]
+        if opcode == 8:
+            positions[body[pos + 2]] = body[pos + 3]
+        pos += 2 + {1: 1, 7: 6, 8: 3}[opcode]
+    return positions
+
+
 def TestRepositoryConfiguration():
     config = LoadEventConfig(PROJECT_DIR / "hutch.yaml")
     assert str(config.timezone) == "Europe/Zurich"
     sound, animation = config.login
     assert sound.path.name == "bunny3.mp3" and isinstance(animation, AnimationAction)
-    (rule,) = config.cron
-    assert rule.schedule == "0 0,9-23 * * *"
-    assert [action.path.name for action in rule.actions] == ["bunny1.mp3"]
+    taiChi, chime, night = config.cron
+    assert [rule.schedule for rule in config.cron] == ["0 9 * * *", "0 10-23 * * *", "0 0 * * *"]
+    assert [rule.actions[0].path.name for rule in config.cron] == ["bunny2.mp3", "bunny1.mp3", "bunny1.mp3"]
+    assert [len(rule.actions) for rule in config.cron] == [2, 1, 2]
+    assert _LastEarPositions(taiChi.actions[1].data) == {0: 0, 1: 0}  # ends with the ears up
+    assert _LastEarPositions(night.actions[1].data) == {0: 5, 1: 5}  # horizontal
     for action in config.resources.values():
         if isinstance(action, SoundAction):
             assert action.path.stat().st_size <= RESOURCE_MAX_BYTES

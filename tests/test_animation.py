@@ -71,6 +71,19 @@ def TestRotateBackward():
     assert _Length(events) == 24
 
 
+def TestGlideMovesOnePositionAtATime():
+    events = _Compile({"glide": {"ears": "left", "position": 3, "duration": 0.6}},
+                      {"glide": {"ears": "left", "position": 15, "direction": "backward", "duration": 1}})
+    assert [(tick, position, direction) for tick, _, position, direction in _Motors(events)] == [
+        (2, 1, 0), (4, 2, 0), (6, 3, 0),
+        (8, 2, 1), (10, 1, 1), (12, 0, 1), (14, 16, 1), (16, 15, 1)]
+
+
+def TestGlideToWhereTheEarsAreOnlyWaits():
+    events = _Compile({"glide": {"position": 0, "duration": 2}})
+    assert not _Motors(events) and _Length(events) == 20
+
+
 def TestRainbowAndFade():
     events = _Compile({"rainbow": {"duration": 0.5, "leds": "middle"}},
                       {"fade": {"leds": "middle", "color": "white", "duration": 0.4}})
@@ -123,6 +136,9 @@ def TestLongPause():
     ({"steps": [{"light": {"leds": [], "color": "red"}}]}, "no LEDs"),
     ({"steps": [{"ear": {"position": 17}}]}, "from 0 to 16"),
     ({"steps": [{"ear": {"ears": "middle", "position": 1}}]}, "not one of"),
+    ({"steps": [{"glide": {"position": 5}}]}, "missing duration"),
+    ({"steps": [{"glide": {"position": 17, "duration": 1}}]}, "from 0 to 16"),
+    ({"steps": [{"glide": {"position": 5, "duration": 0.4}}]}, "too short"),
     ({"steps": [{"rotate": {"turns": 0}}]}, "turns"),
     ({"steps": [{"rotate": {"duration": 0.3}}]}, "too short"),
     ({"steps": [{"rotate": {"speed": 2}}]}, "unknown key speed"),

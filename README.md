@@ -2,8 +2,8 @@
 
 A self-hosted server for the **Nabaztag:tag** (the 2008 Wi-Fi rabbit, stock firmware).
 Version 0.1: your bunny connects and authenticates, then performs what you configure in [`hutch.yaml`](hutch.yaml):
-by default a sound, a full ear rotation and a rainbow sweep when it has connected, and a chime on the hour from
-09:00 to midnight. See [events](#events).
+by default a sound, a full ear rotation and a rainbow sweep when it has connected, tai chi at 09:00, a chime on the
+hour from 10:00 to 23:00, and at midnight a chime with the ears laid horizontal. See [events](#events).
 
 > **Status: not yet tried on a real bunny.** Everything is tested with mocks and a scripted fake bunny
 > (see "What is verified" below). Expect to adjust details on first contact with the hardware.
@@ -100,13 +100,13 @@ events:
 
   cron:                       # at fixed times
     - name: hourly chime      # optional, used in the log
-      schedule: "0 0,9-23 * * *"
+      schedule: "0 10-23 * * *"
       actions:
         - sound: sounds/bunny1.mp3
 ```
 
 **Cron schedules** have the five usual fields: minute, hour, day of month, month, day of week. The example runs at
-every full hour from 09:00 to 24:00 (midnight). A time is skipped, not made up later, when no bunny is connected or
+every full hour from 10:00 to 23:00; midnight is hour `0`. A time is skipped, not made up later, when no bunny is connected or
 Hutch was not running. A bunny that is busy keeps the message for up to 5 minutes.
 
 ### Actions
@@ -133,6 +133,7 @@ Sound paths are relative to the folder of the configuration file.
 | `fade` | `fade: {leds: all, color: black, duration: 1.2}` | change gradually from the current colour (default: to black) | yes |
 | `rainbow` | `rainbow: {leds: all, duration: 2.4}` | colours chase around the LEDs once | yes |
 | `ear` | `ear: {ears: left, position: 8, direction: forward}` | send ears to a position 0–16; they keep moving while the animation goes on | no |
+| `glide` | `glide: {ears: both, position: 5, direction: forward, duration: 4}` | move ears slowly to a position | yes |
 | `rotate` | `rotate: {ears: both, turns: 1, direction: forward, duration: 2.4}` | turn ears (default 2.4 s per turn) | yes |
 | `together` | `together: [ {rotate: {}}, {rainbow: {}} ]` | run commands at the same time; ends with the longest | yes |
 | `sequence` | `sequence: [ ... ]` | commands one after another, useful inside `together` | yes |
@@ -141,8 +142,11 @@ Sound paths are relative to the folder of the configuration file.
 - LEDs: `top`, `left`, `middle`, `right`, `bottom`, a list of these, or `all`.
 - Colours: `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan`, `magenta`, `orange`, `purple`, `pink`,
   `"#rrggbb"` or `[red, green, blue]`.
-- Ears: `left`, `right`, `both`; direction `forward` or `backward`. Hutch cannot see where the ears are: each
-  animation assumes they start at position 0.
+- Ears: `left`, `right`, `both`; direction `forward` or `backward`. Positions: 0 up, 5 horizontal to the front, 10
+  down, 14 horizontal to the back (taken from the bootcode, not checked on a bunny).
+- Hutch cannot see where the ears are: each animation assumes they start at position 0. After one that leaves them
+  elsewhere (the midnight event), start the next with `ear: {position: 0, direction: backward}` and a `wait`, as the
+  tai chi does, before using `glide` or `rotate`. Ears stay where an animation leaves them.
 - LEDs keep their last colour when an animation ends, so finish with `fade` or `lights_off`.
 
 For example, three red blinks:

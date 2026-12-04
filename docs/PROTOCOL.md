@@ -172,6 +172,12 @@ Playback pauses while audio buffers [boot].
 - LED numbers in files: 0 bottom, 1 right, 2 middle, 3 left, 4 top [ojn].
 - **Ears have 17 positions per turn** (`EARS_HOLES = 17`); values outside 0–16 count extra turns. Direction
   0 = forward, otherwise backward. A command equal to the current target is ignored [boot].
+- Postures: 0 up (reference), 10 down (sleep) [boot]; the bootcode treats 0, 5, 10 and 14 as the four main
+  positions and uses 3 for "ears forward" [boot]. That 5 and 14 are horizontal (front, back) is inferred [?].
+- Ears stay where a choreography leaves them; the bootcode moves them back to the ambient positions when those
+  change, and on wake-up and after streaming or interactive mode [boot].
+- The built-in tai chi (about 200 s) runs at random times when ambient service 14 is set; no packet starts it at a
+  given moment [boot]. Hutch does not set it.
 - Which ear is number 0 is [?]: the bootcode comment says right, the OpenJabNab server says left.
 
 ## Hutch compared with this document
