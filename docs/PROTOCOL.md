@@ -210,8 +210,10 @@ Playback pauses while audio buffers [boot].
   positions and uses 3 for "ears forward" [boot]. That 5 and 14 are horizontal (front, back) is inferred [?].
 - Ears stay where a choreography leaves them; the bootcode moves them back to the ambient positions when those
   change, and on wake-up and after streaming or interactive mode [boot].
-- The built-in tai chi (about 200 s) runs at random times when ambient service 14 is set; no packet starts it at a
-  given moment [boot]. Hutch does not set it.
+- The built-in tai chi (about 200 s) runs at random times when ambient service 14 is not 0; no packet starts it at a
+  given moment [boot]. The wait is `x × 60 × (64…191) / 128` seconds, where `x` is 255 for value 40, 40 for value 255
+  and 80 for any other value [boot]. It is scheduled only when none is pending, while awake and idle; programs received
+  during a show wait (`gProcessingState`) [boot]. Hutch always sends service 14, from `taichi`.
 - Which ear is number 0 is [?]: the bootcode comment says right, the OpenJabNab server says left.
 
 ## Hutch compared with this document

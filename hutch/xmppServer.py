@@ -376,7 +376,7 @@ class BunnySession:
             await self._Send(_Iq(["type", "to", "from", "id"], reply,
                                  f"<session xmlns='{SESSION_NS}'/>"))
         elif SOURCES_QUERY in content:
-            packet = base64.b64encode(BuildInitPacket()).decode()
+            packet = base64.b64encode(BuildInitPacket(self._server.events.taichi)).decode()
             await self._Send(_Iq(["from", "to", "id", "type"], reply,
                                  f"<query xmlns='{SOURCES_QUERY}'><packet xmlns='violet:packet' "
                                  f"format='1.0' ttl='604800'>{packet}</packet></query>"))

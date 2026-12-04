@@ -35,11 +35,11 @@ def TestRepositoryConfiguration():
     assert str(config.timezone) == "Europe/Zurich"
     sound, animation = config.login
     assert sound.path.name == "bunny3.mp3" and isinstance(animation, AnimationAction)
-    taiChi, chime, night = config.cron
+    stretch, chime, night = config.cron
     assert [rule.schedule for rule in config.cron] == ["0 9 * * *", "0 10-23 * * *", "0 0 * * *"]
     assert [rule.actions[0].path.name for rule in config.cron] == ["bunny2.mp3", "bunny1.mp3", "bunny1.mp3"]
     assert [len(rule.actions) for rule in config.cron] == [2, 1, 2]
-    assert _LastEarPositions(taiChi.actions[1].data) == {0: 0, 1: 0}  # ends with the ears up
+    assert _LastEarPositions(stretch.actions[1].data) == {0: 0, 1: 0}  # ends with the ears up
     assert _LastEarPositions(night.actions[1].data) == {0: 5, 1: 5}  # horizontal
     for action in config.resources.values():
         if isinstance(action, SoundAction):
@@ -128,3 +128,16 @@ def TestLongSoundIsAcceptedWithAWarning(tmp_path, caplog):
     with caplog.at_level(logging.WARNING):
         config = _Load(tmp_path, "events: {login: {actions: [{sound: long.mp3}]}}")
     assert len(config.login) == 1 and "cuts it off" in caplog.text
+
+
+@pytest.mark.parametrize("text, value", [
+    ("", 0), ("taichi:", 0), ("taichi: off", 0), ("taichi: 'off'", 0),
+    ("taichi: rare", 40), ("taichi: normal", 80), ("taichi: often", 255)])
+def TestTaiChiFrequency(tmp_path, text, value):
+    assert _Load(tmp_path, text).taichi == value
+
+
+@pytest.mark.parametrize("setting", ["on", "true", "sometimes", "80", "0", "[rare]"])
+def TestUnknownTaiChiFrequencyIsReported(tmp_path, setting):
+    with pytest.raises(ValueError, match="taichi: expected one of off, rare, normal, often"):
+        _Load(tmp_path, f"taichi: {setting}")

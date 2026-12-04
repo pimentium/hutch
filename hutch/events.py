@@ -16,6 +16,7 @@ import yaml
 from croniter import croniter
 
 from hutch.animation import CheckKeys, CompileAnimation
+from hutch.packets import TAICHI_OFF
 
 LOG = logging.getLogger("hutch.events")
 
@@ -26,6 +27,9 @@ RESOURCE_DIR = "hutch"
 # The bootcode stops downloading a resource after 300000 bytes (HTTP header included) and uses what it got.
 RESOURCE_MAX_BYTES = 290_000
 CRON_FIELDS = 5
+# 'taichi' values as the bootcode reads them. The waits between shows are random: rare 2 to 6.5 hours,
+# normal 40 minutes to 2 hours, often 20 to 60 minutes.
+TAICHI_FREQUENCIES = {"off": TAICHI_OFF, "rare": 40, "normal": 80, "often": 255}
 UNSAFE_NAME = re.compile(r"[^A-Za-z0-9_-]+")
 
 
@@ -58,6 +62,7 @@ class EventConfig:
     login: tuple[Action, ...] = ()
     cron: tuple[CronRule, ...] = ()
     resources: Mapping[str, Action] = field(default_factory=dict)
+    taichi: int = TAICHI_OFF  # sent to the bunny when it logs in
 
 
 def BuildProgram(actions: tuple[Action, ...]) -> str:
@@ -160,15 +165,24 @@ class _Parser:
         return tuple(rules)
 
 
+def _ParseTaichi(value: Any) -> int:
+    if value is None or value is False:  # YAML reads an unquoted 'off' as false
+        return TAICHI_OFF
+    if not isinstance(value, str) or value not in TAICHI_FREQUENCIES:
+        raise ValueError(f"taichi: expected one of {', '.join(TAICHI_FREQUENCIES)}, not {value!r}")
+    return TAICHI_FREQUENCIES[value]
+
+
 def ParseEventConfig(document: Any, folder: Path) -> EventConfig:
     """Check and compile the parsed YAML document. Raises ValueError."""
-    top = CheckKeys(document or {}, "configuration", ("timezone", "events"))
+    top = CheckKeys(document or {}, "configuration", ("timezone", "taichi", "events"))
     timezone = None
     if top.get("timezone") is not None:
         try:
             timezone = ZoneInfo(str(top["timezone"]))
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(f"timezone: unknown time zone {top['timezone']!r}") from None
+    taichi = _ParseTaichi(top.get("taichi"))
     events = CheckKeys(top.get("events") or {}, "events", ("login", "cron"))
     parser = _Parser(folder)
     login: tuple[Action, ...] = ()
@@ -176,7 +190,7 @@ def ParseEventConfig(document: Any, folder: Path) -> EventConfig:
         section = CheckKeys(events["login"], "events.login", ("actions",), ("actions",))
         login = parser.Actions(section["actions"], "events.login.actions")
     cron = parser.CronRules(events.get("cron") or [], "events.cron")
-    return EventConfig(timezone, login, cron, parser.resources)
+    return EventConfig(timezone, login, cron, parser.resources, taichi)
 
 
 def LoadEventConfig(path: Path | None) -> EventConfig:

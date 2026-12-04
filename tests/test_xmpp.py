@@ -123,6 +123,15 @@ async def TestFullBootRunsTheLoginActions(env):
     assert MAC in server.sessions
 
 
+async def TestBootTellsTheBunnyHowOftenToDoTaiChi(env):
+    server, store, Connect = env
+    server.events = ParseEventConfig({"taichi": "rare"}, store._path.parent)
+    sources = await FullBoot(await Connect())
+    packetB64 = re.search(r"<packet[^>]*>(.*)</packet>", sources).group(1)
+    pairs = ParsePackets(base64.b64decode(packetB64))[0][1][4:]
+    assert dict(zip(pairs[::2], pairs[1::2]))[14] == 40
+
+
 async def TestCronRuleReachesABootedBunny(env, caplog):
     server, store, Connect = env
     rule = server.events.cron[0]

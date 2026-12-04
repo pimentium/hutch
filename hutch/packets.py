@@ -12,7 +12,9 @@ PACKET_SLEEP = 0x0B
 SERVICE_MOVE_LEFT_EAR = 4
 SERVICE_MOVE_RIGHT_EAR = 5
 SERVICE_NOSE = 8
+SERVICE_TAICHI = 14  # how often the bootcode starts its own tai chi; 0 never
 NOSE_OFF = 0
+TAICHI_OFF = 0
 
 PACKET_START = 0x7F
 PACKET_END = 0xFF
@@ -88,11 +90,15 @@ def BuildMessagePacket(text: str) -> bytes:
     return FramePackets([(PACKET_MESSAGE, ObfuscateMessage(text))])
 
 
-def BuildInitPacket() -> bytes:
-    """Packet sent in answer to the bunny's boot-time 'sources' query: nose off, ears at 0, awake."""
+def BuildInitPacket(taichi: int = TAICHI_OFF) -> bytes:
+    """Packet sent in answer to the bunny's boot-time 'sources' query: nose off, ears at 0, awake.
+
+    The tai chi value is always sent: a bunny that reconnects without rebooting keeps the old one otherwise.
+    """
     ambient = BuildAmbientPayload({
         SERVICE_NOSE: NOSE_OFF,
         SERVICE_MOVE_LEFT_EAR: 0,
         SERVICE_MOVE_RIGHT_EAR: 0,
+        SERVICE_TAICHI: taichi,
     })
     return FramePackets([(PACKET_AMBIENT, ambient), (PACKET_SLEEP, BuildSleepPayload(False))])

@@ -49,8 +49,8 @@ async def RunServer(settings: Settings, stopEvent: asyncio.Event, events: EventC
                  settings.listenHost, httpPort, xmpp.port, len(settings.allowedDevices))
         if not settings.allowedDevices:
             LOG.warning("No allowed devices configured: every device will be refused")
-        LOG.info("Events: %d login action(s), %d cron rule(s) from %s", len(events.login), len(events.cron),
-                 settings.configPath or "no configuration file")
+        LOG.info("Events: %d login action(s), %d cron rule(s), tai chi %s, from %s", len(events.login),
+                 len(events.cron), "on" if events.taichi else "off", settings.configPath or "no configuration file")
         cronTask = asyncio.create_task(CronScheduler(events, xmpp.RunCronRule).Run())
         WriteReadyFile(settings.readyFile)  # both listeners are up: tell a supervisor (no-op without a ready file)
         await stopEvent.wait()

@@ -73,6 +73,20 @@ def TestInitPacket():
     assert parsed[0][1].startswith(b"\x7f\xff\xff\xfe")
 
 
+def _Services(packet):
+    pairs = ParsePackets(packet)[0][1][4:]
+    return dict(zip(pairs[::2], pairs[1::2]))
+
+
+@pytest.mark.parametrize("value", [0, 40, 80, 255])
+def TestInitPacketCarriesTheTaiChiFrequency(value):
+    assert _Services(BuildInitPacket(value))[14] == value
+
+
+def TestInitPacketSwitchesTaiChiOffByDefault():
+    assert _Services(BuildInitPacket()) == {4: 0, 5: 0, 8: 0, 14: 0}
+
+
 def TestMessagePacket():
     (kind, payload), = ParsePackets(BuildMessagePacket("MW\n"))
     assert kind == PACKET_MESSAGE

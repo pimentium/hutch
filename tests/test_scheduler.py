@@ -78,7 +78,7 @@ async def _Fired(start, hours):
     return fired
 
 
-DAY = [("morning tai chi", 9), *(("hourly chime", hour) for hour in range(10, 24)), ("good night", 0)]
+DAY = [("morning stretch", 9), *(("hourly chime", hour) for hour in range(10, 24)), ("good night", 0)]
 
 
 async def TestRepositoryDay():

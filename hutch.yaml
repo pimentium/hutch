@@ -1,6 +1,10 @@
 # What the bunny does, and when. Read at startup: restart Hutch after a change. See README.md, "Events".
 timezone: Europe/Zurich
 
+# Tai chi: the bunny's own show (about 3 minutes), which it starts at random times while awake and idle:
+# off, rare (every 2 to 6.5 hours), normal (40 minutes to 2 hours) or often (20 to 60 minutes).
+taichi: normal
+
 events:
   # When the bunny has finished booting.
   login:
@@ -16,11 +20,11 @@ events:
 
   # Ear positions (0-16): 0 points up, 5 is horizontal to the front, 10 hangs down, 14 is horizontal to the back.
   cron:
-    - name: morning tai chi
+    - name: morning stretch
       schedule: "0 9 * * *"  # 09:00
       actions:
         - sound: sounds/bunny2.mp3  # plays along with the animation that follows
-        - animation:  # about a minute: slow swaying ears and soft coloured light, like the original bunny's tai chi
+        - animation:  # about a minute: slow swaying ears and soft coloured light
             steps:
               # Get ready: ears up (they are horizontal after the night).
               - lights_off: all

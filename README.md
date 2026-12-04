@@ -2,7 +2,7 @@
 
 A self-hosted server for the **Nabaztag:tag** (the 2008 Wi-Fi rabbit, stock firmware).
 Version 0.1: your bunny connects and authenticates, then performs what you configure in [`hutch.yaml`](hutch.yaml):
-by default a sound, a full ear rotation and a rainbow sweep when it has connected, tai chi at 09:00, a chime on the
+by default a sound, a full ear rotation and a rainbow sweep when it has connected, a morning stretch at 09:00, a chime on the
 hour from 10:00 to 23:00, and at midnight a chime with the ears laid horizontal. See [events](#events).
 
 > **Status: early.** A real bunny has logged in and fetched its login sound and animation; most other behaviour is
@@ -111,6 +111,7 @@ it at startup (restart after a change) and refuses to start, naming the place, w
 
 ```yaml
 timezone: Europe/Zurich       # for cron; without it the clock of the machine is used
+taichi: normal                # the bunny's own tai chi: off (default), rare, normal or often
 
 events:
   login:                      # the bunny has finished booting
@@ -130,6 +131,24 @@ events:
 **Cron schedules** have the five usual fields: minute, hour, day of month, month, day of week. The example runs at
 every full hour from 10:00 to 23:00; midnight is hour `0`. A time is skipped, not made up later, when no bunny is connected or
 Hutch was not running. A bunny that is busy keeps the message for up to 5 minutes.
+
+### Tai chi
+
+The bootcode contains the original tai chi, a show of about 3 minutes. `taichi` only says how often the bunny
+starts it; it chooses the moment itself, so it cannot be set to a time (for that, write an animation and a cron rule,
+like the 09:00 morning stretch in `hutch.yaml`).
+
+| Value | Random wait between shows |
+|---|---|
+| `off` | never |
+| `rare` | about 2 to 6.5 hours |
+| `normal` | about 40 minutes to 2 hours |
+| `often` | about 20 to 60 minutes |
+
+It only starts while the bunny is awake and idle, and the first show comes after one such wait. What Hutch sends during
+a show waits until it ends; a cron message older than 5 minutes by then is dropped. The value is sent when the bunny
+logs in. After changing the frequency, a show that is already scheduled keeps its old time; unplug the bunny to apply
+the new one at once. Taken from the bootcode source, not yet seen on a bunny.
 
 ### Actions
 
@@ -168,7 +187,7 @@ Sound paths are relative to the folder of the configuration file.
   down, 14 horizontal to the back (taken from the bootcode, not checked on a bunny).
 - Hutch cannot see where the ears are: each animation assumes they start at position 0. After one that leaves them
   elsewhere (the midnight event), start the next with `ear: {position: 0, direction: backward}` and a `wait`, as the
-  tai chi does, before using `glide` or `rotate`. Ears stay where an animation leaves them.
+  morning stretch does, before using `glide` or `rotate`. Ears stay where an animation leaves them.
 - LEDs keep their last colour when an animation ends, so finish with `fade` or `lights_off`.
 
 For example, three red blinks:
