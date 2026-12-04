@@ -96,8 +96,24 @@ State in every report what was verified for real and what only with mocks.
 
 ## Bootcode
 
-Proprietary Violet firmware, user supplied, never committed (`data/` and `*.bin` are git-ignored). Its
-licence status is unclear: some projects label OpenJabNab's copy GPL-2.0, others call it proprietary.
+Proprietary Violet firmware, committed by the owner's decision (see CLAUDE.md). Its licence status is unclear: some
+projects label OpenJabNab's copy GPL-2.0, others call it proprietary.
+
+| File in `data/` | What it is |
+|---|---|
+| `bootcode.bin` | `bootcode.violet`, unchanged |
+| `bunnycode.bin` | served to the bunny: the stock file after `tools/patchBootcode.py` |
+| `bootcode.ojn.bin` | OpenJabNab's patched build; unused |
+
+```bash
+.venv/bin/python tools/patchBootcode.py
+```
+
+The tool only accepts the stock file (checksum) and overwrites bytes in place; each patch states the bytes it expects.
+`tests/test_bootcode.py` checks that the committed file matches the tool and interprets two of the patched functions
+with a very small interpreter of its own (not the bunny's virtual machine). The opcodes and the file layout are those
+of OpenJabNab's `bootcode/compiler/mtl_linux` (`vbc.h`, `vloader.c`, `vinterp.c`); no code from there is run or copied.
+Function numbers were identified by disassembling the stock file and comparing with the bootcode sources.
 
 Files in OpenJabNab under `http-wrapper/ojn_local/bootcode/`:
 
@@ -106,8 +122,7 @@ Files in OpenJabNab under `http-wrapper/ojn_local/bootcode/`:
 | `bootcode.violet` (stock, use this first) | 102354 | `59e91c6a432056ee94b7c8fe8a1eb7da23a9f4539b9c60e031290322bce4de53` |
 | `bootcode.ojn` (patched, fallback) | 102621 | `4b051f42a647e55deacea95d30bdf14c31283cfc2048e3bbe78991e4df7e6724` |
 
-The same values are published by the ClaraVnk/nabaztag add-on project. Save the chosen file as
-`data/bootcode.bin`.
+The same values are published by the ClaraVnk/nabaztag add-on project.
 
 ## First run with a real bunny
 
@@ -128,18 +143,18 @@ Unknown requests are logged as `Unhandled request`. Check that port 80 is not ta
 
 Built in the minions repository (role `hutch`, container, nginx, firewall); see README, "Deployment". What matters here:
 
-- The workflow packs `hutch/`, `sounds/`, `hutch.yaml`, `server.py`, `requirements.txt`, `data/bootcode.bin` and `deps/` (libraries as prebuilt wheels for the
+- The workflow packs `hutch/`, `sounds/`, `hutch.yaml`, `server.py`, `requirements.txt`, `data/bunnycode.bin` and `deps/` (libraries as prebuilt wheels for the
   server's Python, `PYTHONPATH=deps`) and uploads the tarball. The release is read-only on the server, so the sources are
   compiled in the workflow (`compileall --invalidation-mode unchecked-hash`): after changing a `.py` in a release by hand, delete its
   `.pyc`, or the old code runs.
-- In the container: `HUTCH_LISTEN_HOST=0.0.0.0`, `HUTCH_STATE_DIR=/state` (volume), `HUTCH_BOOTCODE_PATH=data/bootcode.bin` (relative to
+- In the container: `HUTCH_LISTEN_HOST=0.0.0.0`, `HUTCH_STATE_DIR=/state` (volume), `HUTCH_BOOTCODE_PATH=data/bunnycode.bin` (relative to
   the release), `HUTCH_READY_FILE=/tmp/app-ready`, `HUTCH_ALLOWED_DEVICES` (secret), `HUTCH_PUBLIC_HOST=bunny.pimentium.com`.
 - The rabbit has no TLS: nginx passes **plain** HTTP on port 80 (`/vl/`, `/broad/` of the one host name) and raw TCP 5222 (`stream`),
   both only for the owner's network. hutch sees nginx's address as the client; the real one is in nginx's logs.
 
 ## Open items
 
-1. First test on real hardware (nothing is confirmed there).
+1. Try the patched bootcode on the bunny: server restart, a longer outage, switching on while the server is away.
 2. Animations on hardware: confirm which ear is 0, LED order, and that the ears keep up with the speed.
 3. Test the stale-password → re-registration path.
 4. A way to forget a device without editing `data/devices.json` (`DeviceStore.Forget` exists, unused).

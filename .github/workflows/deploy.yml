@@ -42,7 +42,7 @@ jobs:
         run: |
           mkdir -p release/data
           cp -r hutch sounds server.py requirements.txt hutch.yaml release/
-          cp data/bootcode.bin release/data/        # the bootcode that is committed in this repository
+          cp data/bunnycode.bin release/data/       # our patched bootcode, committed in this repository
           find release -name __pycache__ -prune -exec rm -rf {} +
           cd release
           # Wheels for the server (Debian 12, glibc 2.36, x86-64) whatever the runner is; only prebuilt wheels

@@ -49,14 +49,22 @@ Read before working:
 - Actions are one `10` packet (`MU` / `CH` / `MW`) sent on `unbind boot` or at a cron time; files are served at
   `/broad/hutch/…` because `locate.jsp` announces `broad <public-host>/broad`. Missed cron times are not made up.
 - `--public-host` must be a DNS name without port or path (XMPP looks it up in DNS).
-- The bootcode is proprietary. By the owner's decision (2026-11) it **is committed** (`data/bootcode.bin`, plus the patched fallback
-  `data/bootcode.ojn.bin`) so that the deployment takes it from the repository; keep the repository private. Never commit anything else
-  from `data/` (`devices.json` holds the bunnies' passwords: it is git-ignored).
+- The bootcode is proprietary. By the owner's decision (2026-11) it **is committed** so that the deployment takes it
+  from the repository; keep the repository private. Never commit anything else from `data/` (`devices.json` holds the
+  bunnies' passwords: it is git-ignored).
+- By the owner's decision (2026-12) the bunny is served our **patched** `data/bunnycode.bin`: a software reboot leaves
+  the real bunny without Wi-Fi, so a lost connection reconnects instead. `tools/patchBootcode.py` makes it from the
+  stock `data/bootcode.bin`; never edit either by hand (a test compares them). The deployment ships only
+  `data/bunnycode.bin`; the server's setup (minions repository, role `hutch`) must name that file.
+  `data/bootcode.ojn.bin` is OpenJabNab's own patched build, unused, without these patches. Never send the bunny the reboot packet (type 9).
 
 ## Commands
 - Run: `./start.sh --help`
 - Test: `.venv/bin/python -m pytest`
 
 ## Status
-Version 0.1. The test suite passes with mocks and a fake bunny. **Nothing has run on a real bunny.**
+Version 0.1. The test suite passes with mocks and a fake bunny. On the real bunny, login and the download of the
+login sound and animation have been seen in the server log (2026-12-04).
+A server restart left the stock bootcode's bunny offline until power cycled; the patched bootcode is meant to fix
+that and **has not run on the bunny yet** (docs/PROTOCOL.md, "The patched bootcode").
 Repository: github.com/pimentium/hutch.

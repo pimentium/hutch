@@ -12,8 +12,9 @@ Primary source: [OpenJabNab](https://github.com/OpenJabNab/OpenJabNab), commit
 | **[boot]** | read in the bootcode source, `bootcode/sources/*.mtl` (VM routines: `bootcode/compiler/mtl_linux`) |
 | **[ojn]** | taken from the OpenJabNab *server* (`server/`), not seen in the bootcode |
 | **[?]** | unconfirmed or conflicting |
+| **[seen]** | observed on the owner's bunny |
 
-Nothing here has been observed on a real bunny. The bootcode sources were not rebuilt, so it is unconfirmed
+Only what is marked **[seen]** has been observed on a real bunny. The bootcode sources were not rebuilt, so it is unconfirmed
 that they match the served binary exactly (a few key strings are present in both shipped binaries).
 The built-in (ROM) firmware, which downloads the bootcode, is not part of these sources.
 
@@ -74,6 +75,26 @@ xmpp_domain bunny.example.com
   [boot, from reading `tcp.mtl`].
 - If `locate.jsp` works but TCP 5222 does not, the bunny moves to BOSH; whether it returns to TCP by itself without
   a reboot is unclear [?].
+
+**Problem seen on hardware** (2026-12-04): after a server restart with about 3 s of downtime, all LEDs stayed
+yellow with the left one blinking now and then, no request reached Hutch, and only a power cycle brought the bunny
+back [seen]. Likely the Wi-Fi does not come up after the bootcode's reboot, in the built-in firmware [?].
+This section describes the **stock** bootcode; Hutch serves a patched one.
+
+### The patched bootcode
+
+`tools/patchBootcode.py` changes three functions of the stock file (identified by disassembly) [boot]. Not yet run
+on a bunny.
+
+| Function | Stock | Patched |
+|---|---|---|
+| `XmppGateStreamClosed` | reboot | `XmppSessionIsDisconnected`: stop, wait 5 to 35 s, reconnect |
+| `XmppGateReconnect` | after the TCP retries, or without a TCP socket so far: BOSH | always TCP |
+| `_configcbhttp` (failed `locate.jsp`) | reboot | return; `runconfigwait` asks again after 10 s |
+
+The reconnect routine is the one the stock firmware uses after a failed login or 60 s of silence, and it requests the
+`idle` resource again after a reconnect (`endSleep`), so `unbind boot` and the login actions are expected again.
+Other reboots remain: the type 9 packet, and `locate.jsp` answering 200 without `xmpp_domain`.
 
 ## Login and registration
 

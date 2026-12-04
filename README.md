@@ -5,8 +5,11 @@ Version 0.1: your bunny connects and authenticates, then performs what you confi
 by default a sound, a full ear rotation and a rainbow sweep when it has connected, tai chi at 09:00, a chime on the
 hour from 10:00 to 23:00, and at midnight a chime with the ears laid horizontal. See [events](#events).
 
-> **Status: not yet tried on a real bunny.** Everything is tested with mocks and a scripted fake bunny
-> (see "What is verified" below). Expect to adjust details on first contact with the hardware.
+> **Status: early.** A real bunny has logged in and fetched its login sound and animation; most other behaviour is
+> only tested with mocks (see "What is verified" below).
+>
+> With the stock bootcode the bunny stayed offline after a server restart until it was unplugged. The patched
+> bootcode in `data/bunnycode.bin` is meant to fix that; it [has not been tried on a bunny yet](#server-restarts).
 
 More: [development guide](docs/DEVELOPMENT.md) · [protocol notes](docs/PROTOCOL.md)
 
@@ -23,6 +26,24 @@ More: [development guide](docs/DEVELOPMENT.md) · [protocol notes](docs/PROTOCOL
 4. Hutch sends the actions of the `login` event, for example `MU broadcast/hutch/sound/…` and
    `CH broadcast/hutch/animation/….chor`. The bunny replaces `broadcast` with the `broad` value, downloads the files
    from `<host>/broad/hutch/…` and plays them. Timed (`cron`) events are sent the same way.
+
+## Server restarts
+
+The stock bootcode reboots the bunny when it loses the server, and after such a reboot the real bunny could not
+rejoin Wi-Fi (all LEDs yellow) until it was unplugged. The patched `data/bunnycode.bin` keeps running instead:
+
+- when the connection closes, it waits 5 to 35 seconds and logs in again (the base LED is violet meanwhile), so the
+  login actions run again;
+- if the server is still away, it keeps trying;
+- if it is switched on while the server is down but the bootcode itself was delivered, it asks again every 10 seconds.
+
+**After installing or changing the bootcode, unplug the bunny and plug it in once**: it only loads it when switched
+on. Switching it on while the server is completely down is not covered: the bootcode cannot be downloaded then.
+To go back to the stock behaviour on the server, make the deployment workflow copy `data/bootcode.bin` to
+`release/data/bunnycode.bin` (and adjust the test that checks that line).
+
+**Not tried on a real bunny yet.** To check: restart the server and watch the log for a new `authenticated` line
+within about a minute, without touching the bunny.
 
 ## Security: read this
 
@@ -46,9 +67,10 @@ What it cannot do on the public internet (you accepted this risk):
 
 - Python 3.11+ (developed on 3.15)
 - The **bootcode binary**: the program the bunny downloads and runs at every start. It is proprietary Violet
-  firmware. The copy at `data/bootcode.bin` is committed in this repository by the owner's decision (its licence
-  status is unclear: keep the repository private); `data/bootcode.ojn.bin` is the patched fallback. Pass
-  `--bootcode data/bootcode.bin`. Without it, `bc.jsp` answers 503. Known file sources and checksums:
+  firmware, committed in this repository by the owner's decision (its licence status is unclear: keep the repository
+  private). Serve `data/bunnycode.bin`: the stock file (`data/bootcode.bin`) with a few bytes patched, see
+  [server restarts](#server-restarts). Pass
+  `--bootcode data/bunnycode.bin`. Without it, `bc.jsp` answers 503. Known file sources and checksums:
   [development guide](docs/DEVELOPMENT.md#bootcode).
 
 ## Run locally
@@ -56,7 +78,7 @@ What it cannot do on the public internet (you accepted this risk):
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt   # requirements.txt is enough without tests
-./start.sh --allow-device aa:bb:cc:dd:ee:ff --bootcode data/bootcode.bin   # local check only
+./start.sh --allow-device aa:bb:cc:dd:ee:ff --bootcode data/bunnycode.bin   # local check only
 ```
 
 `start.sh` runs `server.py` (using `.venv` if present) and restarts it after a failure, such as a crash or a
@@ -72,7 +94,7 @@ settings (exit status 2).
 Both scripts accept the same server options; `start.sh` adds `--restart-delay SECONDS` (default 3).
 
 ```bash
-./start.sh --allow-device aa:bb:cc:dd:ee:ff --bootcode data/bootcode.bin \
+./start.sh --allow-device aa:bb:cc:dd:ee:ff --bootcode data/bunnycode.bin \
     --public-host bunny.example.com --listen-host 0.0.0.0 --http-port 80
 ```
 
@@ -197,7 +219,7 @@ The volume is set on the bunny. The deployment packs `hutch.yaml` and the commit
 |---|---|
 | No `bc.jsp` line in the log | server field is `<public-host>/vl`; port 80 is free and forwarded; `--listen-host`; firewall |
 | `refused (unknown or invalid device)` | the bunny's MAC is in `--allow-device` |
-| `Bootcode file is not configured or missing` | pass `--bootcode data/bootcode.bin` |
+| `Bootcode file is not configured or missing` | pass `--bootcode data/bunnycode.bin` |
 | No XMPP connection, or requests for `/http-bind` | DNS name resolves for the bunny; port 5222 reachable |
 | `server.py: error: …hutch.yaml: …` | the message names the wrong entry in the configuration file |
 | A cron time passed and nothing happened | log: `Cron rule … no bunny is connected` or `Skipping`; check `timezone` |
@@ -235,7 +257,7 @@ variables against the project folder.
 Hutch runs on the owner's server in one Docker container that updates itself; the server side is in the
 [minions repository](https://github.com/pimentium/minions) (role `hutch`). On every push to `main`, the workflow
 `.github/workflows/deploy.yml` runs the tests, packs the release (`hutch/`, `server.py`, `requirements.txt`,
-`data/bootcode.bin`, `hutch.yaml`, `sounds/` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
+`data/bunnycode.bin`, `hutch.yaml`, `sounds/` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
 installs it, restarts hutch and goes back to the previous version when the new one does not become ready (hutch
 writes `HUTCH_READY_FILE` once HTTP and XMPP listen).
 
@@ -267,6 +289,7 @@ owner's network).
 - **Checked by reading the bootcode source** (from the OpenJabNab repository, not run): the setup field,
   `locate.jsp`, the show's URL and file structure, DNS lookup for XMPP, login and registration format, session
   order and message encoding. Details and confidence marks: [protocol notes](docs/PROTOCOL.md).
-- **Not verified on a real bunny:** all of the above, the first `bc.jsp` request (made by built-in firmware),
+- **Seen on a real bunny** (server log, 2026-12-04): login, and the download of the login sound and animation.
+- **Not verified on a real bunny:** the rest of the above,
   how animations look (ear movement, which ear is which, LED order, speed), whether sounds play and whether cron
   messages arrive. The Docker deployment and its health check have not run on the real server yet.
