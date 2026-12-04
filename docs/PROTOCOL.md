@@ -62,6 +62,19 @@ xmpp_domain bunny.example.com
 - XEP-0199 ping is switched off (`doPing = nil`) [boot]. Hutch does not answer pings.
 - The stream is not well-formed XML as a whole; Hutch splits frames itself.
 
+## When the connection is lost
+
+- **Closing the XMPP TCP connection reboots the bunny at once** (`XmppGateStreamClosed`, also for
+  `</stream:stream>`) [boot]. So every server stop or restart is a cold boot of the bunny: `bc.jsp`, `locate.jsp`,
+  login. The server cannot avoid this by closing differently; behind a proxy the proxy closes for it.
+- A failed `locate.jsp` (not 200, e.g. a proxy's 502 while the server is down) reboots it again [boot]. After 10 s
+  without an answer it asks again [boot].
+- What the built-in firmware does when `bc.jsp` fails is not in these sources [?].
+- A reset (RST) is ignored on an established connection; unacknowledged data then ends it, with the same reboot
+  [boot, from reading `tcp.mtl`].
+- If `locate.jsp` works but TCP 5222 does not, the bunny moves to BOSH; whether it returns to TCP by itself without
+  a reboot is unclear [?].
+
 ## Login and registration
 
 1. Bunny opens `<?xml …?><stream:stream to='<domain>' …>`.
