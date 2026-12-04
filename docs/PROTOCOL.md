@@ -47,7 +47,7 @@ xmpp_domain bunny.example.com
 - `ping` is used as `<ping>/vl/<page>.jsp`: `record.jsp`, `rfid.jsp`, `itmode.jsp`, `sendMailXMPP.jsp` [boot].
   Hutch implements none of them yet (404, logged).
 - `broad`: a resource path starting with `broadcast` has that word replaced by this value [boot].
-  So `CH broadcast/hutch/welcome.chor` → `bunny.example.com/broad/hutch/welcome.chor`.
+  So `CH broadcast/hutch/animation/2.chor` → `bunny.example.com/broad/hutch/animation/2.chor`.
 - Without `xmpp_domain` (or if `locate.jsp` fails) the bunny reboots [boot].
 
 ## XMPP transport
@@ -92,7 +92,7 @@ On `<failure>` the bunny calls `sendMailXMPP.jsp`, reconnects and **registers ag
 Order [boot]: new stream → features with `bind` → bind resource `boot` → `session` → `iq get`
 `violet:iq:sources` → bind resource `idle` → `session` → `presence` → `unbind` `boot`.
 
-Hutch plays the welcome show when it receives `unbind` of `boot`.
+Hutch runs the `login` actions when it receives `unbind` of `boot`.
 
 - Packets are delivered to a *resource* (`to='<mac>@<domain>/<resource>'`). `boot` is always accepted;
   otherwise `asleep` while sleeping and `idle` when awake. Packets for another resource are queued until
@@ -141,7 +141,8 @@ mode), `IC`. Resources named by `MU`, `MC` and `CH` are downloaded before the pr
 - The bytes go unchanged to the audio chip [boot]. The bootcode itself plays MIDI and records IMA ADPCM WAV
   [boot]; its simulator decodes MP3, and MP3 on the real chip is expected [?].
 - `ST <url>` streams instead of downloading first [boot]. Hutch does not use it.
-- Hutch sends `MU broadcast/hutch/loginsound`, `CH …`, `MW`, one per line, when a login sound exists.
+- A second `MU` stops the first sound [boot]. Hutch puts `MW` before it and after the last sound.
+- Timed events are sent with `ttl='300'` to the resource bound last, once that is not `boot`.
 
 ## Choreography files (`.chor`)
 
@@ -178,8 +179,9 @@ Playback pauses while audio buffers [boot].
 | Item | State |
 |---|---|
 | URLs, `locate.jsp`, message scrambling, login format, `.chor` structure and tempo | consistent with the bootcode source |
-| `welcome.py` ear movement | uses the 17 positions: one forward turn in six steps; timing untested |
+| `rotate` in animations | uses the 17 positions: six steps per turn; assumes ears start at 0; timing untested |
+| Long pauses in `.chor` | bridged by repeating the tempo opcode (delays add up [boot]) |
 | `choreography.Ear` names 0 = `LEFT` | may be swapped; no visible effect while both ears get the same commands |
-| Login sound (`MU` + `CH` + `MW`) | follows the bootcode source; not heard on a bunny |
+| Sounds (`MU` + `CH` + `MW`) and cron messages | follow the bootcode source; not tried on a bunny |
 | `ping` pages, BOSH, XEP-0199 ping | not implemented |
 | Login with a stale password followed by re-registration | not covered by a test |

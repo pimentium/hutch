@@ -41,7 +41,7 @@ jobs:
       - name: Pack the release (the code, the bootcode and the libraries for the server's Python)
         run: |
           mkdir -p release/data
-          cp -r hutch sounds server.py requirements.txt release/
+          cp -r hutch sounds server.py requirements.txt hutch.yaml release/
           cp data/bootcode.bin release/data/        # the bootcode that is committed in this repository
           find release -name __pycache__ -prune -exec rm -rf {} +
           cd release
@@ -56,7 +56,7 @@ jobs:
           python -m compileall -q -j0 --invalidation-mode unchecked-hash hutch deps
           # No links are allowed in a release; --hard-dereference stores hard-linked files as normal ones
           tar --format=gnu --sort=name --owner=0 --group=0 --numeric-owner --hard-dereference -czf ../release.tar.gz \
-            hutch server.py requirements.txt data sounds deps
+            hutch server.py requirements.txt hutch.yaml data sounds deps
           cd ..
           ls -l release.tar.gz
           sha256sum release.tar.gz

@@ -8,7 +8,6 @@ import pytest
 import server
 from hutch.cli import BuildParser, BuildSettings
 from hutch.config import LoadSettings
-from hutch.welcome import HasLoginSound, LOGIN_SOUND_MAX_BYTES
 
 MAC = "aabbccddeeff"
 OTHER_MAC = "001122334455"
@@ -145,29 +144,23 @@ def TestConfigureLogging(project, tmp_path):
         root.setLevel(originalLevel)
 
 
-def TestLoginSoundSetting(project, tmp_path):
-    assert _Settings(project, []).loginSoundPath == project / "sounds" / "bunny3.mp3"
-    environ = {"HUTCH_LOGIN_SOUND": "other/hello.mp3"}
-    assert _Settings(project, [], environ).loginSoundPath == project / "other" / "hello.mp3"
-    chosen = tmp_path / "cli.mp3"
-    assert _Settings(project, ["--login-sound", str(chosen)], environ).loginSoundPath == chosen
+def TestConfigFileSetting(project, tmp_path):
+    assert _Settings(project, []).configPath == project / "hutch.yaml"
+    environ = {"HUTCH_CONFIG": "other/events.yaml"}
+    assert _Settings(project, [], environ).configPath == project / "other" / "events.yaml"
+    chosen = tmp_path / "cli.yaml"
+    assert _Settings(project, ["--config", str(chosen)], environ).configPath == chosen
 
 
-def TestDefaultLoginSoundIsInTheRepository():
-    path = LoadSettings({}, server.PROJECT_DIR).loginSoundPath
-    assert HasLoginSound(path) and path.stat().st_size <= LOGIN_SOUND_MAX_BYTES
+def TestRemovedLoginSoundOption(project):
+    with pytest.raises(SystemExit):
+        _Settings(project, ["--login-sound", "x.mp3"])
 
 
-@pytest.mark.parametrize("size, level, expected", [
-    (None, logging.INFO, "No login sound"),
-    (100, logging.INFO, "100 bytes"),
-    (300_000, logging.WARNING, "cuts it off"),
-])
-def TestLoginSoundIsReportedAtStartup(tmp_path, caplog, size, level, expected):
-    path = tmp_path / "login.mp3"
-    if size is not None:
-        path.write_bytes(bytes(size))
-    with caplog.at_level(logging.INFO, logger="hutch"):
-        server.LogLoginSound(path)
-    (record,) = caplog.records
-    assert record.levelno == level and expected in record.getMessage()
+@pytest.mark.parametrize("content", [None, "events: [", "events: {dance: {}}"])
+def TestBadConfigFileIsAConfigurationError(tmp_path, capsys, content):
+    path = tmp_path / "events.yaml"
+    if content is not None:
+        path.write_text(content)
+    assert server.Main(["--config", str(path), "--state-dir", str(tmp_path)]) == 2
+    assert str(path) in capsys.readouterr().err

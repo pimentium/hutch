@@ -1,3 +1,6 @@
+import hashlib
+from pathlib import Path
+
 import pytest
 
 from hutch import xmppAuth
@@ -8,10 +11,18 @@ from hutch.packets import (
     PACKET_AMBIENT, PACKET_MESSAGE, PACKET_SLEEP, BuildInitPacket, BuildMessagePacket,
     DeobfuscateMessage, FramePackets, ObfuscateMessage, ParsePackets,
 )
-from hutch.welcome import BuildWelcome, BuildWelcomeProgram
+from hutch.events import LoadEventConfig
 from hutch.xmppServer import XmppSplitter
 
 MAC = "aabbccddeeff"
+REPOSITORY_CONFIG = Path(__file__).resolve().parent.parent / "hutch.yaml"
+# The welcome show as it was when it was still written in Python.
+WELCOME_SHA256 = "afe48272a08f611a9b53cfa8a9f36067a7611f3984cfbececeb42f86a14c7be0"
+
+
+def BuildWelcome():
+    """The login animation of the committed configuration."""
+    return LoadEventConfig(REPOSITORY_CONFIG).login[1].data
 
 
 def TestNormalizeMac():
@@ -77,11 +88,20 @@ def TestChoreographyBytes():
     assert data == len(body).to_bytes(4, "big") + body + bytes(4)
 
 
-def TestChoreographyRejectsLongGap():
+def TestChoreographyBridgesLongPauses():
     chor = Choreography()
-    chor.AddLed(300, Led.TOP, 0, 0, 0)
-    with pytest.raises(ValueError):
-        chor.Build()
+    chor.AddLed(600, Led.TOP, 1, 2, 3)
+    data = chor.Build(endTick=900)
+    body = data[4:-4]
+    delays, pos = [], 0
+    while pos < len(body):
+        delays.append(body[pos])
+        pos += 2 + {1: 1, 7: 6}[body[pos + 1]]
+    assert sum(delays) == 900 and max(delays) == 255
+
+
+def TestConfiguredWelcomeIsUnchanged():
+    assert hashlib.sha256(BuildWelcome()).hexdigest() == WELCOME_SHA256
 
 
 def TestWelcomeHasEarsAndLeds():
@@ -151,14 +171,3 @@ def TestDeviceStore(tmp_path):
     assert (tmp_path / "devices.json").stat().st_mode & 0o777 == 0o600
     store.Forget(MAC)
     assert store.GetPassword(MAC) is None
-
-
-def TestWelcomeProgramWithoutSound():
-    assert BuildWelcomeProgram(False) == "CH broadcast/hutch/welcome.chor\n"
-
-
-def TestWelcomeProgramPlaysSoundAlongWithTheShow():
-    program = BuildWelcomeProgram(True)
-    assert program == "MU broadcast/hutch/loginsound\nCH broadcast/hutch/welcome.chor\nMW\n"
-    (_, payload), = ParsePackets(BuildMessagePacket(program))
-    assert DeobfuscateMessage(payload) == program

@@ -1,0 +1,21 @@
+# What the bunny does, and when. Read at startup: restart Hutch after a change. See README.md, "Events".
+timezone: Europe/Zurich
+
+events:
+  # When the bunny has finished booting.
+  login:
+    actions:
+      - sound: sounds/bunny3.mp3  # plays along with the animation that follows
+      - animation:  # both ears turn once while a rainbow chases around the LEDs, then the lights fade out
+          tick_ms: 100
+          steps:
+            - together:
+                - rotate: {ears: both, turns: 1, duration: 2.4}
+                - rainbow: {duration: 2.4}
+            - fade: {color: black, duration: 1.2}
+
+  cron:
+    - name: hourly chime
+      schedule: "0 0,9-23 * * *"  # every full hour from 09:00 to 24:00 (midnight)
+      actions:
+        - sound: sounds/bunny1.mp3

@@ -1,6 +1,6 @@
 # Sounds
 
-The bunny plays `bunny3.mp3` after it connects; `--login-sound` or `HUTCH_LOGIN_SOUND` selects another file.
+[`hutch.yaml`](../hutch.yaml) says which file is played when (README, "Events").
 
 Use MP3, mono, 44.1 kHz, 64 kbit/s, without tags or cover art, at most 290,000 bytes (about 35 seconds):
 

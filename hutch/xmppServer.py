@@ -12,7 +12,7 @@ from hutch import xmppAuth
 from hutch.config import Settings, TryNormalizeMac
 from hutch.devices import DeviceStore
 from hutch.packets import BuildInitPacket, BuildMessagePacket
-from hutch.welcome import BuildWelcomeProgram, HasLoginSound
+from hutch.events import Action, BuildProgram, CronRule, EventConfig
 
 LOG = logging.getLogger("hutch.xmpp")
 
@@ -22,6 +22,10 @@ XML_HEADER = "<?xml"
 READ_SIZE = 4096
 MAX_BUFFER = 65536
 READ_TIMEOUT_SECONDS = 600
+SEND_TIMEOUT_SECONDS = 10
+# How long the bunny keeps a message it cannot run yet (it is busy or asleep).
+LOGIN_TTL_SECONDS = 604800
+CRON_TTL_SECONDS = 300  # a timed action is stale soon after its time
 
 IQ_PATTERN = re.compile(r"<iq\s+([^>]*?)/?>(.*)</iq>", re.DOTALL)
 ATTR_PATTERN = re.compile(r"""(\w+)=['"]([^'"]*)['"]""")
@@ -170,18 +174,23 @@ class BunnySession:
             self._server.Detach(self)
             self._writer.close()
 
-    async def SendPacket(self, packet: bytes) -> None:
+    async def SendPacket(self, packet: bytes, ttlSeconds: int = LOGIN_TTL_SECONDS) -> None:
         """Deliver a framed Violet packet to the bunny as an XMPP message."""
         domain = self._server.domain
         body = base64.b64encode(packet).decode()
         stanza = (f"<message from='net.openjabnab.platform@{domain}/services' "
                   f"to='{self.mac}@{domain}/{self.resource}' id='hutch-{self._server.NextId()}'>"
-                  f"<packet xmlns='violet:packet' format='1.0' ttl='604800'>{body}</packet></message>")
+                  f"<packet xmlns='violet:packet' format='1.0' ttl='{ttlSeconds}'>{body}</packet></message>")
         await self._Send(stanza)
 
-    async def PlayWelcome(self) -> None:
-        withSound = HasLoginSound(self._server.settings.loginSoundPath)
-        await self.SendPacket(BuildMessagePacket(BuildWelcomeProgram(withSound)))
+    async def RunActions(self, actions: tuple[Action, ...], ttlSeconds: int = LOGIN_TTL_SECONDS) -> None:
+        """Send the bunny one program that performs the actions."""
+        await self.SendPacket(BuildMessagePacket(BuildProgram(actions)), ttlSeconds)
+
+    @property
+    def ready(self) -> bool:
+        """Past the boot resource: the bunny takes messages sent to the resource it bound."""
+        return self.mac is not None and self.resource not in ("", "boot")
 
     async def _Send(self, text: str) -> None:
         LOG.debug("Sending: %s", DescribeFrame(text))
@@ -374,8 +383,10 @@ class BunnySession:
         elif resourceMatch and resourceMatch.group(1) == "unbind":
             await self._Send(_Iq(["id", "type"], reply, None))
             if resourceMatch.group(2) == "boot":
-                LOG.info("Device %s finished booting; playing welcome", self.mac)
-                await self.PlayWelcome()
+                actions = self._server.events.login
+                LOG.info("Device %s finished booting; running %d login action(s)", self.mac, len(actions))
+                if actions:
+                    await self.RunActions(actions)
         else:
             LOG.warning("Unknown IQ from %s", self.mac)
         return True
@@ -384,8 +395,9 @@ class BunnySession:
 class XmppServer:
     """Listens for bunnies and tracks the authenticated ones."""
 
-    def __init__(self, settings: Settings, store: DeviceStore) -> None:
+    def __init__(self, settings: Settings, store: DeviceStore, events: EventConfig = EventConfig()) -> None:
         self.settings = settings
+        self.events = events
         self.store = store
         self.domain = settings.publicHost
         self.sessions: dict[str, BunnySession] = {}
@@ -404,6 +416,18 @@ class XmppServer:
     def Detach(self, session: BunnySession) -> None:
         if session.mac and self.sessions.get(session.mac) is session:
             del self.sessions[session.mac]
+
+    async def RunCronRule(self, rule: CronRule) -> None:
+        """Perform a timed event on every bunny that is connected now. Nothing is kept for later."""
+        sessions = [session for session in self.sessions.values() if session.ready]
+        if not sessions:
+            LOG.info("Cron rule '%s': no bunny is connected", rule.name)
+        for session in sessions:
+            try:
+                await asyncio.wait_for(session.RunActions(rule.actions, CRON_TTL_SECONDS), SEND_TIMEOUT_SECONDS)
+                LOG.info("Cron rule '%s' sent to %s", rule.name, session.mac)
+            except (asyncio.TimeoutError, OSError) as error:
+                LOG.warning("Cron rule '%s' could not be sent to %s: %r", rule.name, session.mac, error)
 
     async def _OnConnect(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         self._writers.add(writer)

@@ -1,4 +1,4 @@
-"""HTTP endpoints the bunny calls while booting (locate, bootcode) plus choreography files."""
+"""HTTP endpoints the bunny calls while booting (locate, bootcode), plus the sounds and animations of events."""
 
 from __future__ import annotations
 
@@ -8,11 +8,12 @@ from aiohttp import web
 
 from hutch.config import Settings, TryNormalizeMac
 from hutch.devices import DeviceStore
-from hutch.welcome import BROAD_DIR, BuildWelcome, HasLoginSound, LOGIN_SOUND_PATH, WELCOME_PATH
+from hutch.events import BROAD_DIR, EventConfig, RESOURCE_DIR, SoundAction
 
 LOG = logging.getLogger("hutch.http")
 SETTINGS_KEY = web.AppKey("settings", Settings)
 STORE_KEY = web.AppKey("store", DeviceStore)
+EVENTS_KEY = web.AppKey("events", EventConfig)
 
 
 async def Locate(request: web.Request) -> web.Response:
@@ -42,16 +43,21 @@ async def Bootcode(request: web.Request) -> web.Response:
     return web.Response(body=path.read_bytes(), content_type="application/octet-stream")
 
 
-async def Welcome(request: web.Request) -> web.Response:
-    return web.Response(body=BuildWelcome(), content_type="application/octet-stream")
-
-
-async def LoginSound(request: web.Request) -> web.StreamResponse:
-    path = request.app[SETTINGS_KEY].loginSoundPath
-    if not HasLoginSound(path):
-        LOG.warning("The login sound was requested but there is no usable file")
-        return web.Response(status=404, text="Not Found")
-    return web.Response(body=path.read_bytes(), content_type="application/octet-stream")
+async def Resource(request: web.Request) -> web.Response:
+    """A sound or animation named in the configuration file; only those are served."""
+    name = request.path.removeprefix(f"/{BROAD_DIR}/")
+    action = request.app[EVENTS_KEY].resources.get(name)
+    if action is None:
+        return await NotFound(request)
+    if isinstance(action, SoundAction):
+        try:
+            body = action.path.read_bytes()  # read each time: the file may be replaced while running
+        except OSError as error:
+            LOG.error("Could not read the sound file: %s", error)
+            return web.Response(status=404, text="Not Found")
+    else:
+        body = action.data
+    return web.Response(body=body, content_type="application/octet-stream")
 
 
 async def LoginFailed(request: web.Request) -> web.Response:
@@ -66,14 +72,14 @@ async def NotFound(request: web.Request) -> web.Response:
     return web.Response(status=404, text="Not Found")
 
 
-def CreateApp(settings: Settings, store: DeviceStore) -> web.Application:
+def CreateApp(settings: Settings, store: DeviceStore, events: EventConfig = EventConfig()) -> web.Application:
     app = web.Application()
     app[SETTINGS_KEY] = settings
     app[STORE_KEY] = store
+    app[EVENTS_KEY] = events
     app.router.add_get("/vl/locate.jsp", Locate)
     app.router.add_get("/vl/bc.jsp", Bootcode)
     app.router.add_get("/vl/sendMailXMPP.jsp", LoginFailed)
-    app.router.add_get(f"/{BROAD_DIR}/{WELCOME_PATH}", Welcome)
-    app.router.add_get(f"/{BROAD_DIR}/{LOGIN_SOUND_PATH}", LoginSound)
+    app.router.add_get(f"/{BROAD_DIR}/{RESOURCE_DIR}/{{tail:.*}}", Resource)
     app.router.add_route("*", "/{tail:.*}", NotFound)
     return app

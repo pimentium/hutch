@@ -26,7 +26,7 @@ Read before working:
 ## Owner's decisions (do not reintroduce)
 - No `src/` folder. No distribution packaging (no `pyproject.toml`/`setup.py`, never `pip install -e`);
   dependencies live in `requirements*.txt`, pytest config in `pytest.ini`.
-- No `.env` file support. Configuration is command line > environment > defaults.
+- No `.env` file support. Server configuration is command line > environment > defaults.
 - Long option names only: no short forms or aliases (`--help`, not `-h`).
 - One `--listen-host` for both services.
 - Entry point `server.py` at the root; `start.sh` restarts it on failure only.
@@ -38,11 +38,15 @@ Read before working:
 ## Design decisions
 - Security = MAC allowlist + the password the bunny registers on first contact (trust on first use),
   verified with DIGEST-MD5. A proxy can add rate limits, never encryption.
-- Login sound: `sounds/bunny3.mp3` by default, the owner's choice (`--login-sound` / `HUTCH_LOGIN_SOUND`), sent as `MU`, `CH`, `MW` with
-  the welcome show; the deployment packs `sounds/`. Keep it at most 290,000 bytes (the bootcode truncates).
+- Events and their actions live in `hutch.yaml` (committed; `--config` / `HUTCH_CONFIG`): `login` and `cron`;
+  actions `sound` and `animation`. Checked and compiled at startup; an error exits with status 2. Server settings
+  stay out of that file (MACs are secrets). No actions are hard-coded.
+- Owner's choices in `hutch.yaml`: login plays `sounds/bunny3.mp3` with the ear turn and rainbow; `sounds/bunny1.mp3`
+  on every full hour from 09:00 to 24:00, `timezone: Europe/Zurich`.
+- Libraries: PyYAML, croniter (approved by the owner). Sounds at most 290,000 bytes (the bootcode truncates).
 - XMPP is hand written (regex frame splitter): the dialect is not standard XMPP.
-- Welcome show: `CH broadcast/hutch/welcome.chor` sent on `unbind boot`, served at
-  `/broad/hutch/welcome.chor` because `locate.jsp` announces `broad <public-host>/broad`.
+- Actions are one `10` packet (`MU` / `CH` / `MW`) sent on `unbind boot` or at a cron time; files are served at
+  `/broad/hutch/…` because `locate.jsp` announces `broad <public-host>/broad`. Missed cron times are not made up.
 - `--public-host` must be a DNS name without port or path (XMPP looks it up in DNS).
 - The bootcode is proprietary. By the owner's decision (2026-11) it **is committed** (`data/bootcode.bin`, plus the patched fallback
   `data/bootcode.ojn.bin`) so that the deployment takes it from the repository; keep the repository private. Never commit anything else

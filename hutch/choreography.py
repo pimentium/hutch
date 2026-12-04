@@ -50,15 +50,21 @@ class Choreography:
         data = bytes([OP_MOTOR, int(ear), position, int(direction)])
         self._actions.append(_Action(tick, data))
 
-    def Build(self) -> bytes:
-        tempoByte = max(1, min(255, self.tempoMs // 10))
-        body = bytearray([0, OP_SET_TEMPO, tempoByte])
+    def Build(self, endTick: int = 0) -> bytes:
+        """Serialize. The show lasts at least until endTick, even if nothing happens at its end."""
+        tempo = bytes([OP_SET_TEMPO, max(1, min(255, self.tempoMs // 10))])
+        body = bytearray([0]) + tempo
         last = 0
         # Stable sort keeps insertion order for actions sharing a tick.
-        for action in sorted(self._actions, key=lambda item: item.tick):
+        actions = sorted(self._actions, key=lambda item: item.tick)
+        if endTick > (actions[-1].tick if actions else 0):
+            actions.append(_Action(endTick, tempo))  # setting the tempo again changes nothing: a pure pause
+        for action in actions:
             delta = action.tick - last
-            if delta > MAX_DELTA:
-                raise ValueError("Gap between actions exceeds 255 ticks")
+            while delta > MAX_DELTA:  # a delay is one byte: bridge long pauses with no-op steps
+                body.append(MAX_DELTA)
+                body += tempo
+                delta -= MAX_DELTA
             body.append(delta)
             body += action.data
             last = action.tick

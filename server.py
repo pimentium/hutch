@@ -17,9 +17,10 @@ from aiohttp.log import access_logger
 from hutch.cli import BuildParser, BuildSettings
 from hutch.config import Settings
 from hutch.devices import DeviceStore
+from hutch.events import EventConfig, LoadEventConfig
 from hutch.httpServer import CreateApp
 from hutch.ready import WriteReadyFile
-from hutch.welcome import HasLoginSound, LOGIN_SOUND_MAX_BYTES
+from hutch.scheduler import CronScheduler
 from hutch.xmppServer import XmppServer
 
 LOG = logging.getLogger("hutch")
@@ -32,25 +33,13 @@ LOG_FILE_BACKUPS = 3
 EXIT_CONFIG_ERROR = 2  # start.sh does not restart on this status
 
 
-def LogLoginSound(path: Path | None) -> None:
-    """Say at startup which sound will be played, so a wrong path or a long file is noticed."""
-    if not HasLoginSound(path):
-        LOG.info("No login sound (no file at %s)", path)
-        return
-    size = path.stat().st_size
-    if size > LOGIN_SOUND_MAX_BYTES:
-        LOG.warning("Login sound %s has %d bytes: the bunny cuts it off after about %d",
-                    path, size, LOGIN_SOUND_MAX_BYTES)
-    else:
-        LOG.info("Login sound: %s (%d bytes)", path, size)
-
-
-async def RunServer(settings: Settings, stopEvent: asyncio.Event) -> None:
+async def RunServer(settings: Settings, stopEvent: asyncio.Event, events: EventConfig = EventConfig()) -> None:
     """Serve until stopEvent is set, then close both listeners."""
     store = DeviceStore(settings.allowedDevices, settings.stateDir)
-    runner = web.AppRunner(CreateApp(settings, store), shutdown_timeout=SHUTDOWN_TIMEOUT_SECONDS,
+    runner = web.AppRunner(CreateApp(settings, store, events), shutdown_timeout=SHUTDOWN_TIMEOUT_SECONDS,
                            access_log=access_logger if settings.accessLog else None)
-    xmpp = XmppServer(settings, store)
+    xmpp = XmppServer(settings, store, events)
+    cronTask: asyncio.Task | None = None
     await runner.setup()
     try:
         await web.TCPSite(runner, settings.listenHost, settings.httpPort).start()
@@ -60,22 +49,27 @@ async def RunServer(settings: Settings, stopEvent: asyncio.Event) -> None:
                  settings.listenHost, httpPort, xmpp.port, len(settings.allowedDevices))
         if not settings.allowedDevices:
             LOG.warning("No allowed devices configured: every device will be refused")
-        LogLoginSound(settings.loginSoundPath)
+        LOG.info("Events: %d login action(s), %d cron rule(s) from %s", len(events.login), len(events.cron),
+                 settings.configPath or "no configuration file")
+        cronTask = asyncio.create_task(CronScheduler(events, xmpp.RunCronRule).Run())
         WriteReadyFile(settings.readyFile)  # both listeners are up: tell a supervisor (no-op without a ready file)
         await stopEvent.wait()
         LOG.info("Shutting down")
     finally:
+        if cronTask:
+            cronTask.cancel()
+            await asyncio.gather(cronTask, return_exceptions=True)
         await xmpp.Stop()
         await runner.cleanup()
 
 
-async def RunUntilSignalled(settings: Settings) -> None:
+async def RunUntilSignalled(settings: Settings, events: EventConfig) -> None:
     """Run the server until Ctrl-C (SIGINT) or SIGTERM asks for a clean exit."""
     stopEvent = asyncio.Event()
     loop = asyncio.get_running_loop()
     for stopSignal in STOP_SIGNALS:
         loop.add_signal_handler(stopSignal, stopEvent.set)
-    await RunServer(settings, stopEvent)
+    await RunServer(settings, stopEvent, events)
 
 
 def ConfigureLogging(settings: Settings) -> None:
@@ -94,11 +88,12 @@ def Main(argv: list[str] | None = None) -> int:
     try:
         settings = BuildSettings(args, os.environ, PROJECT_DIR)
         ConfigureLogging(settings)
+        events = LoadEventConfig(settings.configPath)
     except (ValueError, OSError) as error:
         print(f"server.py: error: {error}", file=sys.stderr)
         return EXIT_CONFIG_ERROR
     try:
-        asyncio.run(RunUntilSignalled(settings))
+        asyncio.run(RunUntilSignalled(settings, events))
     except KeyboardInterrupt:
         pass  # Ctrl-C before the signal handlers were installed
     return 0

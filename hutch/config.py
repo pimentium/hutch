@@ -13,7 +13,7 @@ LOG_LEVELS = ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL")
 MAX_PORT = 65535
 TRUE_VALUES = ("1", "true", "yes", "on")
 FALSE_VALUES = ("0", "false", "no", "off")
-DEFAULT_LOGIN_SOUND = "sounds/bunny3.mp3"
+DEFAULT_CONFIG_FILE = "hutch.yaml"
 
 
 def NormalizeMac(value: str) -> str:
@@ -75,7 +75,7 @@ class Settings:
     logFile: Path | None = None
     accessLog: bool = True
     readyFile: Path | None = None
-    loginSoundPath: Path | None = None
+    configPath: Path | None = None  # events file; None: no events
 
 
 def LoadSettings(env: Mapping[str, str] | None = None, baseDir: Path | None = None) -> Settings:
@@ -99,5 +99,5 @@ def LoadSettings(env: Mapping[str, str] | None = None, baseDir: Path | None = No
         logFile=_ParsePath(source.get("HUTCH_LOG_FILE", ""), baseDir),
         accessLog=_ParseFlag("HUTCH_ACCESS_LOG", source.get("HUTCH_ACCESS_LOG", "true") or "true"),
         readyFile=_ParsePath(source.get("HUTCH_READY_FILE", ""), baseDir),
-        loginSoundPath=_ParsePath(source.get("HUTCH_LOGIN_SOUND", "") or DEFAULT_LOGIN_SOUND, baseDir),
+        configPath=_ParsePath(source.get("HUTCH_CONFIG", "") or DEFAULT_CONFIG_FILE, baseDir),
     )

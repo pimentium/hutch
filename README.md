@@ -1,8 +1,9 @@
 # Hutch
 
 A self-hosted server for the **Nabaztag:tag** (the 2008 Wi-Fi rabbit, stock firmware).
-Version 0.1: your bunny connects, authenticates, and plays a welcome show (full ear rotation + a rainbow
-sweep that fades out), together with a [login sound](#login-sound).
+Version 0.1: your bunny connects and authenticates, then performs what you configure in [`hutch.yaml`](hutch.yaml):
+by default a sound, a full ear rotation and a rainbow sweep when it has connected, and a chime on the hour from
+09:00 to midnight. See [events](#events).
 
 > **Status: not yet tried on a real bunny.** Everything is tested with mocks and a scripted fake bunny
 > (see "What is verified" below). Expect to adjust details on first contact with the hardware.
@@ -19,9 +20,9 @@ More: [development guide](docs/DEVELOPMENT.md) · [protocol notes](docs/PROTOCOL
 3. The bunny looks up `<host>` in DNS, opens TCP port **5222** and speaks an XMPP dialect: it registers a
    password (first time only), logs in with SASL DIGEST-MD5, binds, asks for its initial state, then sends
    `unbind boot`.
-4. Hutch sends `CH broadcast/hutch/welcome.chor`. The bunny replaces `broadcast` with the `broad` value,
-   downloads `<host>/broad/hutch/welcome.chor` and plays it. With a login sound it also gets
-   `MU broadcast/hutch/loginsound`, and plays both at the same time.
+4. Hutch sends the actions of the `login` event, for example `MU broadcast/hutch/sound/…` and
+   `CH broadcast/hutch/animation/….chor`. The bunny replaces `broadcast` with the `broad` value, downloads the files
+   from `<host>/broad/hutch/…` and plays them. Timed (`cron`) events are sent the same way.
 
 ## Security: read this
 
@@ -81,11 +82,84 @@ Both scripts accept the same server options; `start.sh` adds `--restart-delay SE
 
 To run once without restarts, use `.venv/bin/python server.py` with the same options.
 
-## Login sound
+## Events
 
-The bunny plays `sounds/bunny3.mp3` together with the welcome show every time it finishes booting. To use another
-file, point `--login-sound` at it (for example `--login-sound sounds/bunny1.mp3`). If the file does not exist there
-is no sound.
+[`hutch.yaml`](hutch.yaml) says what the bunny does and when. Another file can be chosen with `--config`. Hutch reads
+it at startup (restart after a change) and refuses to start, naming the place, when something in it is wrong.
+
+```yaml
+timezone: Europe/Zurich       # for cron; without it the clock of the machine is used
+
+events:
+  login:                      # the bunny has finished booting
+    actions:
+      - sound: sounds/bunny3.mp3
+      - animation:
+          steps:
+            - rotate: {ears: both, turns: 1}
+
+  cron:                       # at fixed times
+    - name: hourly chime      # optional, used in the log
+      schedule: "0 0,9-23 * * *"
+      actions:
+        - sound: sounds/bunny1.mp3
+```
+
+**Cron schedules** have the five usual fields: minute, hour, day of month, month, day of week. The example runs at
+every full hour from 09:00 to 24:00 (midnight). A time is skipped, not made up later, when no bunny is connected or
+Hutch was not running. A bunny that is busy keeps the message for up to 5 minutes.
+
+### Actions
+
+An event has a list of actions, performed in order.
+
+| Action | Form | Behaviour |
+|---|---|---|
+| `sound` | `sound: file.mp3` or `sound: {file: file.mp3, wait: true}` | plays a file; the next animation runs along with it, unless `wait: true`. Another sound waits for it to end |
+| `animation` | `animation: {tick_ms: 100, steps: [...]}` | moves ears and lights; the next action starts when it has ended |
+
+Sound paths are relative to the folder of the configuration file.
+
+### Animation commands
+
+`steps` is a list with one command per item. Commands run one after another; times are in **seconds** and rounded to
+`tick_ms` (10–2550 in steps of 10, default 100). An animation lasts at most 300 seconds.
+
+| Command | Example | Meaning | Takes time |
+|---|---|---|---|
+| `wait` | `wait: 0.5` | pause | yes |
+| `light` | `light: {leds: [left, right], color: "#ff8800"}` | set LEDs (`leds` default `all`) | no |
+| `lights_off` | `lights_off: all` | switch LEDs off | no |
+| `fade` | `fade: {leds: all, color: black, duration: 1.2}` | change gradually from the current colour (default: to black) | yes |
+| `rainbow` | `rainbow: {leds: all, duration: 2.4}` | colours chase around the LEDs once | yes |
+| `ear` | `ear: {ears: left, position: 8, direction: forward}` | send ears to a position 0–16; they keep moving while the animation goes on | no |
+| `rotate` | `rotate: {ears: both, turns: 1, direction: forward, duration: 2.4}` | turn ears (default 2.4 s per turn) | yes |
+| `together` | `together: [ {rotate: {}}, {rainbow: {}} ]` | run commands at the same time; ends with the longest | yes |
+| `sequence` | `sequence: [ ... ]` | commands one after another, useful inside `together` | yes |
+| `repeat` | `repeat: {times: 3, steps: [ ... ]}` | do the steps several times | yes |
+
+- LEDs: `top`, `left`, `middle`, `right`, `bottom`, a list of these, or `all`.
+- Colours: `black`, `white`, `red`, `green`, `blue`, `yellow`, `cyan`, `magenta`, `orange`, `purple`, `pink`,
+  `"#rrggbb"` or `[red, green, blue]`.
+- Ears: `left`, `right`, `both`; direction `forward` or `backward`. Hutch cannot see where the ears are: each
+  animation assumes they start at position 0.
+- LEDs keep their last colour when an animation ends, so finish with `fade` or `lights_off`.
+
+For example, three red blinks:
+
+```yaml
+- animation:
+    steps:
+      - repeat:
+          times: 3
+          steps:
+            - light: {color: red}
+            - wait: 0.3
+            - lights_off: all
+            - wait: 0.3
+```
+
+### Sound files
 
 | Property | Use |
 |---|---|
@@ -100,8 +174,7 @@ Convert with [ffmpeg](https://ffmpeg.org):
 ffmpeg -i input.wav -vn -map_metadata -1 -ac 1 -ar 44100 -b:a 64k -id3v2_version 0 sounds/mysound.mp3
 ```
 
-The file is read at each boot of the bunny, so you can replace it without restarting. The volume is set on the
-bunny. The deployment packs the committed files in `sounds/`.
+The volume is set on the bunny. The deployment packs `hutch.yaml` and the committed files in `sounds/`.
 
 ## Connecting your bunny
 
@@ -122,6 +195,8 @@ bunny. The deployment packs the committed files in `sounds/`.
 | `refused (unknown or invalid device)` | the bunny's MAC is in `--allow-device` |
 | `Bootcode file is not configured or missing` | pass `--bootcode data/bootcode.bin` |
 | No XMPP connection, or requests for `/http-bind` | DNS name resolves for the bunny; port 5222 reachable |
+| `server.py: error: …hutch.yaml: …` | the message names the wrong entry in the configuration file |
+| A cron time passed and nothing happened | log: `Cron rule … no bunny is connected` or `Skipping`; check `timezone` |
 | `already registered` after resetting the bunny | stop Hutch, remove that MAC from `data/devices.json`, start again |
 
 Use `--log-level DEBUG` for more detail. A step-by-step list is in the
@@ -129,7 +204,8 @@ Use `--log-level DEBUG` for more detail. A step-by-step list is in the
 
 ## Configuration
 
-Priority: command line, then environment variables, then defaults. There is no `.env` file support.
+Server settings are options or variables; what the bunny does is in [`hutch.yaml`](#events). Priority: command line,
+then environment variables, then defaults. There is no `.env` file support.
 Relative paths on the command line are resolved against your current folder; relative paths in environment
 variables against the project folder.
 
@@ -141,7 +217,7 @@ variables against the project folder.
 | `--public-host` | `HUTCH_PUBLIC_HOST` | `localhost` | host name announced to the bunny (no port or path) |
 | `--allow-device MAC` (repeatable) | `HUTCH_ALLOWED_DEVICES` | empty | allowed bunnies; the option replaces the list |
 | `--bootcode FILE` | `HUTCH_BOOTCODE_PATH` | none | bootcode file to serve |
-| `--login-sound FILE` | `HUTCH_LOGIN_SOUND` | `sounds/bunny3.mp3` | sound played after the bunny connects, if the file exists |
+| `--config FILE` | `HUTCH_CONFIG` | `hutch.yaml` | [events](#events) and their actions; the file must exist |
 | `--state-dir DIR` | `HUTCH_STATE_DIR` | `data` | registered device credentials |
 | `--log-level LEVEL` | `HUTCH_LOG_LEVEL` | `INFO` | DEBUG, INFO, WARNING, ERROR or CRITICAL |
 | `--log-file FILE` | `HUTCH_LOG_FILE` | none | also log to a file (5 MB, 3 old files kept) |
@@ -155,7 +231,7 @@ variables against the project folder.
 Hutch runs on the owner's server in one Docker container that updates itself; the server side is in the
 [minions repository](https://github.com/pimentium/minions) (role `hutch`). On every push to `main`, the workflow
 `.github/workflows/deploy.yml` runs the tests, packs the release (`hutch/`, `server.py`, `requirements.txt`,
-`data/bootcode.bin`, `sounds/` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
+`data/bootcode.bin`, `hutch.yaml`, `sounds/` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
 installs it, restarts hutch and goes back to the previous version when the new one does not become ready (hutch
 writes `HUTCH_READY_FILE` once HTTP and XMPP listen).
 
@@ -181,10 +257,12 @@ owner's network).
 
 - **Mocks / local only:** the test suite covers packet framing, message scrambling round-trip, choreography
   bytes, XMPP frame splitting, allowlist, registration, DIGEST-MD5 login, the full boot dialogue with a
-  scripted fake bunny, HTTP endpoints, clean shutdown of the real service on signals, and `start.sh`
+  scripted fake bunny, HTTP endpoints, the configuration file, animation commands, the cron times (with a clock
+  moved by hand, including summer time changes), clean shutdown of the real service on signals, and `start.sh`
   restart/stop behaviour (with a fake service).
 - **Checked by reading the bootcode source** (from the OpenJabNab repository, not run): the setup field,
   `locate.jsp`, the show's URL and file structure, DNS lookup for XMPP, login and registration format, session
   order and message encoding. Details and confidence marks: [protocol notes](docs/PROTOCOL.md).
 - **Not verified on a real bunny:** all of the above, the first `bc.jsp` request (made by built-in firmware),
-  how the show looks (ear movement, which ear is which, LED order, speed) and whether the login sound plays. The Docker deployment and its health check have not run on the real server yet.
+  how animations look (ear movement, which ear is which, LED order, speed), whether sounds play and whether cron
+  messages arrive. The Docker deployment and its health check have not run on the real server yet.

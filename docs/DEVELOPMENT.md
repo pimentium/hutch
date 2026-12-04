@@ -30,20 +30,32 @@ One process, one asyncio event loop, two listeners sharing one `DeviceStore`.
 | `start.sh` | restart loop around `server.py` |
 | `hutch/cli.py` | `argparse` options; merges them over the environment |
 | `hutch/config.py` | `Settings`, validation, MAC normalisation |
-| `hutch/httpServer.py` | aiohttp app: `locate.jsp`, `bc.jsp`, welcome show, logged 404 |
+| `hutch/httpServer.py` | aiohttp app: `locate.jsp`, `bc.jsp`, event sounds and animations, logged 404 |
 | `hutch/xmppServer.py` | frame splitter, per-connection state machine, session registry |
 | `hutch/xmppAuth.py` | DIGEST-MD5 and the registration password transform |
 | `hutch/devices.py` | allowlist and stored passwords (`data/devices.json`) |
 | `hutch/packets.py` | packet framing and message scrambling |
 | `hutch/choreography.py` | `.chor` builder |
-| `hutch/welcome.py` | the welcome show, the login sound command and their URL parts |
+| `hutch/events.py` | loads `hutch.yaml`, actions, the program sent to the bunny |
+| `hutch/animation.py` | animation commands → `.chor` |
+| `hutch/scheduler.py` | cron events |
 | `hutch/ready.py` | writes the ready file once both listeners run (container health) |
 
-`XmppServer.sessions` maps MAC → authenticated `BunnySession`; `SendPacket` and `PlayWelcome` are the hooks a
+`XmppServer.sessions` maps MAC → authenticated `BunnySession`; `SendPacket` and `RunActions` are the hooks a
 future control API would use.
 
 Session states: `START → AUTH → (REGISTER → AUTH) → RESPONSE → FINAL_ACK → NEW_STREAM → READY`.
 Any unexpected frame before `READY` closes the connection.
+
+### Adding an event or an action
+
+- Event: a key under `events` in `ParseEventConfig`, a field in `EventConfig`, and a call of
+  `BunnySession.RunActions` where it happens (button and ear messages arrive in `_LogDeviceEvent`).
+- Action: a dataclass with a `resource` in `events.py`, parsing in `_Parser.Action`, its commands in `BuildProgram`
+  and, if it has a file, serving in `httpServer.Resource`.
+- Animation command: a `_Timeline` method and an entry in `COMMANDS`. Avoid YAML words such as `on` and `off` as
+  keys or names (YAML 1.1 reads them as booleans).
+- Document it in the README, "Events".
 
 ## Conventions
 
@@ -107,8 +119,8 @@ Expected log lines, in order. The first missing one shows where to look.
 | `locate.jsp for <mac>` | bootcode file rejected or broken |
 | `Connection from …` (XMPP) | DNS name for `--public-host`, port 5222; look for `/http-bind` requests |
 | `Registered device` (first time) / `Device … authenticated` | login details; check `Authentication failed` |
-| `finished booting; playing welcome` | session dialogue differs from PROTOCOL.md |
-| `GET /broad/hutch/welcome.chor` (and `/broad/hutch/loginsound`) | URL building or message delivery |
+| `finished booting; running … login action(s)` | session dialogue differs from PROTOCOL.md |
+| `GET /broad/hutch/sound/…`, `GET /broad/hutch/animation/…` | URL building or message delivery |
 
 Unknown requests are logged as `Unhandled request`. Check that port 80 is not taken by another program.
 
@@ -116,7 +128,7 @@ Unknown requests are logged as `Unhandled request`. Check that port 80 is not ta
 
 Built in the minions repository (role `hutch`, container, nginx, firewall); see README, "Deployment". What matters here:
 
-- The workflow packs `hutch/`, `sounds/`, `server.py`, `requirements.txt`, `data/bootcode.bin` and `deps/` (libraries as prebuilt wheels for the
+- The workflow packs `hutch/`, `sounds/`, `hutch.yaml`, `server.py`, `requirements.txt`, `data/bootcode.bin` and `deps/` (libraries as prebuilt wheels for the
   server's Python, `PYTHONPATH=deps`) and uploads the tarball. The release is read-only on the server, so the sources are
   compiled in the workflow (`compileall --invalidation-mode unchecked-hash`): after changing a `.py` in a release by hand, delete its
   `.pyc`, or the old code runs.
@@ -128,10 +140,10 @@ Built in the minions repository (role `hutch`, container, nginx, firewall); see 
 ## Open items
 
 1. First test on real hardware (nothing is confirmed there).
-2. Welcome show on hardware: confirm which ear is 0, LED order, and that the ears keep up with the speed.
+2. Animations on hardware: confirm which ear is 0, LED order, and that the ears keep up with the speed.
 3. Test the stale-password → re-registration path.
 4. A way to forget a device without editing `data/devices.json` (`DeviceStore.Forget` exists, unused).
-5. Login sound on hardware: confirm that MP3 plays, together with the show.
+5. On hardware: confirm that MP3 plays together with an animation, and that cron messages arrive.
 6. `ping` pages (`rfid.jsp`, `record.jsp`, …) and button or ear events.
 7. Control API (play shows, set ears and LEDs, sound).
 8. Docker and nginx: done in the minions repository; first real deployment pending.

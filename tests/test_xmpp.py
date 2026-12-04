@@ -3,13 +3,13 @@
 import asyncio
 import base64
 import re
-from dataclasses import replace
 
 import pytest
 
 from hutch import xmppAuth
 from hutch.config import Settings
 from hutch.devices import DeviceStore
+from hutch.events import ParseEventConfig
 from hutch.packets import PACKET_AMBIENT, PACKET_MESSAGE, DeobfuscateMessage, ParsePackets
 from hutch.xmppServer import XmppServer
 
@@ -40,7 +40,11 @@ class FakeBunny:
 async def EnvFixture(tmp_path):
     settings = Settings(allowedDevices=frozenset({MAC}), publicHost="h", xmppPort=0, stateDir=tmp_path)
     store = DeviceStore(settings.allowedDevices, tmp_path)
-    server = XmppServer(settings, store)
+    events = ParseEventConfig({"events": {
+        "login": {"actions": [{"animation": {"steps": [{"light": {"color": "red"}}]}}]},
+        "cron": [{"name": "chime", "schedule": "0 * * * *",
+                  "actions": [{"animation": {"steps": [{"lights_off": "all"}]}}]}]}}, tmp_path)
+    server = XmppServer(settings, store, events)
     await server.Start()
     connections = []
 
@@ -101,23 +105,7 @@ async def FullBoot(bunny):
     return await bunny.Recv("</iq>")
 
 
-async def TestBootWithLoginSoundPlaysItWithTheWelcome(env, tmp_path):
-    server, store, Connect = env
-    sound = tmp_path / "login.mp3"
-    sound.write_bytes(b"ID3fake-mp3")
-    server.settings = replace(server.settings, loginSoundPath=sound)
-    bunny = await Connect()
-    await FullBoot(bunny)
-    await bunny.Send("<iq type='set' id='6'><unbind xmlns='urn:ietf:params:xml:ns:xmpp-bind'>"
-                     "<resource>boot</resource></unbind></iq>")
-    text = await bunny.Recv("</message>")
-    packet = re.search(r"<packet[^>]*>(.*)</packet>", text).group(1)
-    (_, payload), = ParsePackets(base64.b64decode(packet))
-    assert DeobfuscateMessage(payload) == (
-        "MU broadcast/hutch/loginsound\nCH broadcast/hutch/welcome.chor\nMW\n")
-
-
-async def TestFullBootPlaysWelcome(env):
+async def TestFullBootRunsTheLoginActions(env):
     server, store, Connect = env
     bunny = await Connect()
     sources = await FullBoot(bunny)
@@ -130,8 +118,32 @@ async def TestFullBootPlaysWelcome(env):
     packet = re.search(r"<packet[^>]*>(.*)</packet>", text).group(1)
     (kind, payload), = ParsePackets(base64.b64decode(packet))
     assert kind == PACKET_MESSAGE
-    assert DeobfuscateMessage(payload) == "CH broadcast/hutch/welcome.chor\n"
+    assert DeobfuscateMessage(payload) == "CH broadcast/hutch/animation/1.chor\n"
+    assert "ttl='604800'" in text
     assert MAC in server.sessions
+
+
+async def TestCronRuleReachesABootedBunny(env, caplog):
+    server, store, Connect = env
+    rule = server.events.cron[0]
+    with caplog.at_level("INFO", logger="hutch.xmpp"):
+        await server.RunCronRule(rule)
+    assert "no bunny is connected" in caplog.text
+
+    bunny = await Connect()
+    await FullBoot(bunny)
+    session = server.sessions[MAC]
+    assert not session.ready  # still on the boot resource
+    await bunny.Send("<iq type='set' id='6'><bind xmlns='urn:ietf:params:xml:ns:xmpp-bind'>"
+                     "<resource>idle</resource></bind></iq>")
+    await bunny.Recv("</iq>")
+    assert session.ready
+    await server.RunCronRule(rule)
+    text = await bunny.Recv("</message>")
+    assert f"to='{MAC}@h/idle'" in text and "ttl='300'" in text
+    packet = re.search(r"<packet[^>]*>(.*)</packet>", text).group(1)
+    (_, payload), = ParsePackets(base64.b64decode(packet))
+    assert DeobfuscateMessage(payload) == "CH broadcast/hutch/animation/2.chor\n"
 
 
 async def TestUnknownDeviceCannotRegister(env):
