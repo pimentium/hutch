@@ -2,7 +2,7 @@
 
 A self-hosted server for the **Nabaztag:tag** (the 2008 Wi-Fi rabbit, stock firmware).
 Version 0.1: your bunny connects and authenticates, then performs what you configure in [`hutch.yaml`](hutch.yaml):
-by default a sound, a full ear rotation and a rainbow sweep when it has connected, a morning stretch at 09:00, a chime on the
+by default a sound, a full ear rotation and a rainbow sweep when it has connected, sounds for a button click and double click, a morning stretch at 09:00, a chime on the
 hour from 10:00 to 23:00, and at midnight a chime with the ears laid horizontal. See [events](#events).
 
 > **Status: early.** A real bunny has logged in and fetched its login sound and animation; most other behaviour is
@@ -121,6 +121,11 @@ events:
           steps:
             - rotate: {ears: both, turns: 1}
 
+  click:                      # the button on the head
+    single:                   # pressed once; 'double' for twice
+      actions:
+        - sound: sounds/bunny1.mp3
+
   cron:                       # at fixed times
     - name: hourly chime      # optional, used in the log
       schedule: "0 10-23 * * *"
@@ -131,6 +136,13 @@ events:
 **Cron schedules** have the five usual fields: minute, hour, day of month, month, day of week. The example runs at
 every full hour from 10:00 to 23:00; midnight is hour `0`. A time is skipped, not made up later, when no bunny is connected or
 Hutch was not running. A bunny that is busy keeps the message for up to 5 minutes.
+
+### The button
+
+`click` has two parts, `single` and `double`, each with its own `actions` and each optional. They run when the button
+on the head is pressed once, or twice within half a second, while the bunny is awake. The configured `hutch.yaml` plays `bunny1.mp3` and `bunny2.mp3`. On a double click
+the bunny first starts a chord of its own. A press while something is playing only stops it. Presses are ignored while
+the bunny sleeps. Holding the button records from the microphone; Hutch does not handle recordings.
 
 ### Tai chi
 
@@ -308,7 +320,8 @@ owner's network).
 - **Checked by reading the bootcode source** (from the OpenJabNab repository, not run): the setup field,
   `locate.jsp`, the show's URL and file structure, DNS lookup for XMPP, login and registration format, session
   order and message encoding. Details and confidence marks: [protocol notes](docs/PROTOCOL.md).
-- **Seen on a real bunny** (server log, 2026-12-04): login, and the download of the login sound and animation.
+- **Seen on a real bunny** (server log, 2026-12-04): login, the download of the login sound and animation, click and
+  double click (logged), and the recording upload after a long press and after click-then-hold (not handled: 404).
 - **Not verified on a real bunny:** the rest of the above,
   how animations look (ear movement, which ear is which, LED order, speed), whether sounds play and whether cron
   messages arrive. The Docker deployment and its health check have not run on the real server yet.

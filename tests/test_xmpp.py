@@ -132,6 +132,51 @@ async def TestBootTellsTheBunnyHowOftenToDoTaiChi(env):
     assert dict(zip(pairs[::2], pairs[1::2]))[14] == 40
 
 
+async def _BootedBunnyWithButtonSounds(server, Connect, folder):
+    for name in ("one.mp3", "two.mp3"):
+        (folder / name).write_bytes(b"S")
+    server.events = ParseEventConfig({"events": {
+        "click": {"single": {"actions": [{"sound": "one.mp3"}]},
+                  "double": {"actions": [{"sound": "two.mp3"}]}}}}, folder)
+    bunny = await Connect()
+    await FullBoot(bunny)
+    for number, kind, resource in ((6, "bind", "idle"), (7, "unbind", "boot")):
+        await bunny.Send(f"<iq type='set' id='{number}'><{kind} xmlns='urn:ietf:params:xml:ns:xmpp-bind'>"
+                         f"<resource>{resource}</resource></{kind}></iq>")
+        await bunny.Recv("/>" if kind == "unbind" else "</iq>")
+    return bunny
+
+
+def _Button(count, extra=""):
+    return (f"<message from='{MAC}@h/idle' to='net.violet.platform@h' id='9'>"
+            f"<button xmlns=\"violet:nabaztag:button\"><clic>{count}</clic>{extra}</button></message>")
+
+
+@pytest.mark.parametrize("count, program", [(1, "MU broadcast/hutch/sound/1-one\nMW\n"),
+                                            (2, "MU broadcast/hutch/sound/2-two\nMW\n")])
+async def TestButtonPressRunsItsActions(env, tmp_path, count, program):
+    server, _, Connect = env
+    bunny = await _BootedBunnyWithButtonSounds(server, Connect, tmp_path)
+    await bunny.Send(_Button(count))
+    text = await bunny.Recv("</message>")
+    packet = re.search(r"<packet[^>]*>(.*)</packet>", text).group(1)
+    (kind, payload), = ParsePackets(base64.b64decode(packet))
+    assert kind == PACKET_MESSAGE and DeobfuscateMessage(payload) == program
+    assert "ttl='30'" in text and f"to='{MAC}@h/idle'" in text
+
+
+@pytest.mark.parametrize("frame", [_Button(1, "<event/>"), _Button(2, "<event>7</event>"), _Button(3)])
+async def TestPressThatRunsNothing(env, tmp_path, frame, caplog):
+    """A press that stopped a running program, or a kind of press that has no event."""
+    caplog.set_level("INFO", logger="hutch.xmpp")
+    server, _, Connect = env
+    bunny = await _BootedBunnyWithButtonSounds(server, Connect, tmp_path)
+    await bunny.Send(frame)
+    await bunny.Send(f"<presence from='{MAC}@h/idle' id='42'></presence>")
+    assert "<message" not in await bunny.Recv("id='42'/>")
+    assert "Button click x" in caplog.text
+
+
 async def TestCronRuleReachesABootedBunny(env, caplog):
     server, store, Connect = env
     rule = server.events.cron[0]

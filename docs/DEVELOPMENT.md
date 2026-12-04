@@ -50,7 +50,7 @@ Any unexpected frame before `READY` closes the connection.
 ### Adding an event or an action
 
 - Event: a key under `events` in `ParseEventConfig`, a field in `EventConfig`, and a call of
-  `BunnySession.RunActions` where it happens (button and ear messages arrive in `_LogDeviceEvent`).
+  `BunnySession.RunActions` where it happens (button and ear messages arrive in `_HandleDeviceEvent`).
 - Action: a dataclass with a `resource` in `events.py`, parsing in `_Parser.Action`, its commands in `BuildProgram`
   and, if it has a file, serving in `httpServer.Resource`.
 - Animation command: a `_Timeline` method and an entry in `COMMANDS`. Avoid YAML words such as `on` and `off` as
@@ -159,7 +159,7 @@ Built in the minions repository (role `hutch`, container, nginx, firewall); see 
 3. Test the stale-password → re-registration path.
 4. A way to forget a device without editing `data/devices.json` (`DeviceStore.Forget` exists, unused).
 5. On hardware: confirm that MP3 plays together with an animation, and that cron messages arrive.
-6. `ping` pages (`rfid.jsp`, `record.jsp`, …) and button or ear events.
+6. `ping` pages (`rfid.jsp`, `record.jsp`, …) and ear events.
 7. Control API (play shows, set ears and LEDs, sound).
 8. Docker and nginx: done in the minions repository; first real deployment pending.
 9. Idea: a secret token in the server path (`host/vl/<token>`), within the 40-character field limit;

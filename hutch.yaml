@@ -18,6 +18,16 @@ events:
                 - rainbow: {duration: 2.4}
             - fade: {color: black, duration: 1.2}
 
+  # The button on the head, pressed once or twice while the bunny is awake. A press that stops something that is
+  # playing does only that.
+  click:
+    single:
+      actions:
+        - sound: sounds/bunny1.mp3
+    double:
+      actions:
+        - sound: sounds/bunny2.mp3
+
   # Ear positions (0-16): 0 points up, 5 is horizontal to the front, 10 hangs down, 14 is horizontal to the back.
   cron:
     - name: morning stretch

@@ -141,3 +141,43 @@ def TestTaiChiFrequency(tmp_path, text, value):
 def TestUnknownTaiChiFrequencyIsReported(tmp_path, setting):
     with pytest.raises(ValueError, match="taichi: expected one of off, rare, normal, often"):
         _Load(tmp_path, f"taichi: {setting}")
+
+
+def TestClickAndDoubleClickEvents(tmp_path):
+    config = _Load(tmp_path, "events:\n"
+                   "  click:\n"
+                   "    single: {actions: [{sound: a.mp3}]}\n"
+                   "    double: {actions: [{sound: b b.mp3}, {sound: a.mp3}]}\n")
+    assert [action.path.name for action in config.click] == ["a.mp3"]
+    assert [action.path.name for action in config.doubleClick] == ["b b.mp3", "a.mp3"]
+    assert {action.resource for action in config.click + config.doubleClick} == set(config.resources)
+
+
+@pytest.mark.parametrize("text", ["events:\n  click:\n", "events: {click: {}}", "events: {click: {single:, double:}}"])
+def TestClicksAreOptional(tmp_path, text):
+    config = _Load(tmp_path, text)
+    assert config.click == config.doubleClick == ()
+
+
+def TestOneKindOfClickIsEnough(tmp_path):
+    config = _Load(tmp_path, "events: {click: {double: {actions: [{sound: a.mp3}]}}}")
+    assert config.click == () and len(config.doubleClick) == 1
+
+
+@pytest.mark.parametrize("text, message", [
+    ("events: {click: {single: {}}}", "events.click.single"),
+    ("events: {click: {double: {actions: []}}}", "events.click.double.actions"),
+    ("events: {click: {triple: {actions: [{sound: a.mp3}]}}}", "triple"),
+    ("events: {click: {actions: [{sound: a.mp3}]}}", "actions"),
+    ("events: {double_click: {actions: [{sound: a.mp3}]}}", "double_click"),
+    ("events: {click: []}", "events.click"),
+    ("events: {click: {single: {actions: [{sound: none.mp3}]}}}", "events.click.single.actions")])
+def TestClickMistakesAreReported(tmp_path, text, message):
+    with pytest.raises(ValueError, match=message):
+        _Load(tmp_path, text)
+
+
+def TestRepositoryButtonSounds():
+    config = LoadEventConfig(PROJECT_DIR / "hutch.yaml")
+    assert [action.path.name for action in config.click] == ["bunny1.mp3"]
+    assert [action.path.name for action in config.doubleClick] == ["bunny2.mp3"]

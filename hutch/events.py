@@ -63,6 +63,8 @@ class EventConfig:
     cron: tuple[CronRule, ...] = ()
     resources: Mapping[str, Action] = field(default_factory=dict)
     taichi: int = TAICHI_OFF  # sent to the bunny when it logs in
+    click: tuple[Action, ...] = ()  # the button, pressed once
+    doubleClick: tuple[Action, ...] = ()
 
 
 def BuildProgram(actions: tuple[Action, ...]) -> str:
@@ -110,6 +112,13 @@ class _Parser:
     def __init__(self, folder: Path) -> None:
         self.folder = folder  # relative sound paths start here
         self.resources: dict[str, Action] = {}
+
+    def Event(self, events: Mapping[str, Any], name: str, where: str) -> tuple[Action, ...]:
+        """The actions of an event that has nothing but actions; none if it is not configured."""
+        if events.get(name) is None:
+            return ()
+        section = CheckKeys(events[name], f"{where}.{name}", ("actions",), ("actions",))
+        return self.Actions(section["actions"], f"{where}.{name}.actions")
 
     def Actions(self, value: Any, where: str) -> tuple[Action, ...]:
         if not isinstance(value, list) or not value:
@@ -183,14 +192,13 @@ def ParseEventConfig(document: Any, folder: Path) -> EventConfig:
         except (ZoneInfoNotFoundError, ValueError):
             raise ValueError(f"timezone: unknown time zone {top['timezone']!r}") from None
     taichi = _ParseTaichi(top.get("taichi"))
-    events = CheckKeys(top.get("events") or {}, "events", ("login", "cron"))
+    events = CheckKeys(top.get("events") or {}, "events", ("login", "cron", "click"))
     parser = _Parser(folder)
-    login: tuple[Action, ...] = ()
-    if events.get("login") is not None:
-        section = CheckKeys(events["login"], "events.login", ("actions",), ("actions",))
-        login = parser.Actions(section["actions"], "events.login.actions")
+    login = parser.Event(events, "login", "events")
     cron = parser.CronRules(events.get("cron") or [], "events.cron")
-    return EventConfig(timezone, login, cron, parser.resources, taichi)
+    clicks = CheckKeys({} if events.get("click") is None else events["click"], "events.click", ("single", "double"))
+    click, doubleClick = (parser.Event(clicks, kind, "events.click") for kind in ("single", "double"))
+    return EventConfig(timezone, login, cron, parser.resources, taichi, click, doubleClick)
 
 
 def LoadEventConfig(path: Path | None) -> EventConfig:

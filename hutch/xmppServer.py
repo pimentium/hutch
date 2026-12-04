@@ -26,6 +26,7 @@ SEND_TIMEOUT_SECONDS = 10
 # How long the bunny keeps a message it cannot run yet (it is busy or asleep).
 LOGIN_TTL_SECONDS = 604800
 CRON_TTL_SECONDS = 300  # a timed action is stale soon after its time
+CLICK_TTL_SECONDS = 30  # the answer to a button press is expected at once
 
 IQ_PATTERN = re.compile(r"<iq\s+([^>]*?)/?>(.*)</iq>", re.DOTALL)
 ATTR_PATTERN = re.compile(r"""(\w+)=['"]([^'"]*)['"]""")
@@ -37,6 +38,8 @@ RESPONSE_BODY_PATTERN = re.compile(r"<response[^>]*>(.*)</response>", re.DOTALL)
 RESOURCE_PATTERN = re.compile(r"<(bind|unbind)[^>]*><resource>([^<]*)</resource></(?:bind|unbind)>")
 PRESENCE_PATTERN = re.compile(r"<presence from='([^']*)' id='([^']*)'")
 CLICK_PATTERN = re.compile(r"<clic>([0-9]+)</clic>")
+# In a click that ended a running program: <event/> or <event>program id</event>.
+INTERRUPT_PATTERN = re.compile(r"<event[ />]|<event>")
 SOURCES_QUERY = "violet:iq:sources"
 SESSION_NS = "urn:ietf:params:xml:ns:xmpp-session"
 BIND_NS = "urn:ietf:params:xml:ns:xmpp-bind"
@@ -343,21 +346,33 @@ class BunnySession:
                 await self._Send(f"<presence from='{sender}' to='{sender}' id='{presenceId}'/>")
             return True
         if frame.startswith("<message"):
-            self._LogDeviceEvent(frame)
+            await self._HandleDeviceEvent(frame)
             return True
         if frame.startswith("</stream:stream"):
             return False
         LOG.debug("Ignoring frame from %s", self.mac)
         return True
 
-    def _LogDeviceEvent(self, frame: str) -> None:
+    async def _HandleDeviceEvent(self, frame: str) -> None:
         click = CLICK_PATTERN.search(frame)
         if "<button" in frame and click:
-            LOG.info("Button click x%s on %s", click.group(1), self.mac)
+            await self._HandleClick(int(click.group(1)), INTERRUPT_PATTERN.search(frame) is not None)
         elif "<ears" in frame:
             LOG.info("Ears moved on %s", self.mac)
         else:
             LOG.info("Unknown message from %s", self.mac)
+
+    async def _HandleClick(self, count: int, interrupted: bool) -> None:
+        if interrupted:  # the press was meant to stop what was playing: do not start something new
+            LOG.info("Button click x%s on %s stopped what it was doing", count, self.mac)
+            return
+        events = self._server.events
+        actions = {1: events.click, 2: events.doubleClick}.get(count, ())
+        if not actions or not self.ready:
+            LOG.info("Button click x%s on %s", count, self.mac)
+            return
+        LOG.info("Button click x%s on %s; running %d action(s)", count, self.mac, len(actions))
+        await self.RunActions(actions, CLICK_TTL_SECONDS)
 
     async def _HandleIq(self, frame: str) -> bool:
         parsed = ParseIq(frame)

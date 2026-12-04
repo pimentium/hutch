@@ -132,8 +132,24 @@ Hutch runs the `login` actions when it receives `unbind` of `boot`.
   otherwise `asleep` while sleeping and `idle` when awake. Packets for another resource are queued until
   their `ttl` expires [boot]. Hutch addresses the resource bound last.
 - IQs initiated by the server must carry a `from` on the XMPP domain, or the bunny ends the session [boot].
-- Bunny events arrive as `<message>`: button `<clic>1|2</clic>`, ears `<left>`/`<right>` [ojn]. Hutch only logs
-  them.
+- Bunny events arrive as `<message>`: button `<clic>1|2</clic>`, ears `<left>`/`<right>` [ojn]. Hutch acts on the
+  button (below) and only logs the ears.
+
+## Button
+
+Awake and idle [boot]; all four gestures seen on the owner's bunny (2026-12-04) [seen]:
+
+| Gesture | What the bunny sends |
+|---|---|
+| click | XMPP message, `<clic>1</clic>` |
+| double click (second press within 0.5 s) | XMPP message, `<clic>2</clic>` |
+| hold 1.5 s or more | records while held (at most 8 s), `POST /vl/record.jsp?sn=…&v=…&h=…&m=0` |
+| click, then hold | the same with `m=1` |
+
+The recording is the request body (IMA ADPCM WAV) [boot]; Hutch answers 404, so it is lost. While a program plays,
+click and double click end it and are reported **with an `<event/>` or `<event>id</event>` element** inside `<button>`;
+a long press does nothing. Asleep, presses are ignored [boot]. Hutch runs the `click.single` and `click.double`
+actions only for a report without `<event`, with `ttl='30'`.
 
 ## Packets
 

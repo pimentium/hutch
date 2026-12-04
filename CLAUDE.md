@@ -38,11 +38,13 @@ Read before working:
 ## Design decisions
 - Security = MAC allowlist + the password the bunny registers on first contact (trust on first use),
   verified with DIGEST-MD5. A proxy can add rate limits, never encryption.
-- Events and their actions live in `hutch.yaml` (committed; `--config` / `HUTCH_CONFIG`): `login` and `cron`;
+- Events and their actions live in `hutch.yaml` (committed; `--config` / `HUTCH_CONFIG`): `login`, `cron` and `click`
+  (`single`, `double`);
   actions `sound` and `animation`. Checked and compiled at startup; an error exits with status 2. Server settings
   stay out of that file (MACs are secrets). No actions are hard-coded.
 - Owner's choices in `hutch.yaml` (`timezone: Europe/Zurich`): login plays `sounds/bunny3.mp3` with the ear turn and
-  rainbow; 09:00 `bunny2.mp3` with the morning stretch; tai chi `normal`; 10:00-23:00 hourly `bunny1.mp3`; 24:00 `bunny1.mp3`, ears horizontal.
+  rainbow; 09:00 `bunny2.mp3` with the morning stretch; tai chi `normal`; click
+  `bunny1.mp3`, double click `bunny2.mp3` (a press that stopped playback runs nothing); 10:00-23:00 hourly `bunny1.mp3`; 24:00 `bunny1.mp3`, ears horizontal.
 - "Tai chi" means only the bootcode's own show, set with `taichi: off|rare|normal|often` (random times; ambient
   service 14). The 09:00 "morning stretch" is our own animation. Do not copy the bootcode's `chordef_taichi`
   (proprietary).
