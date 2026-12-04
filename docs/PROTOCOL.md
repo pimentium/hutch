@@ -132,6 +132,17 @@ The text is `KEY value` lines. Seen in the bootcode: `MU` and `MC` (audio), `MW`
 `CH <url>` (choreography), `PL` (palette), `CL` (palette colour), `WT` (wait ms), `IS`/`IE` (interactive
 mode), `IC`. Resources named by `MU`, `MC` and `CH` are downloaded before the program starts [boot].
 
+## Sound
+
+- `MU <url>` plays a downloaded resource and goes straight to the next command; `MW` waits until the sound has
+  ended. `MC` does the same as `MU` with a 40000-byte limit [boot].
+- `MU` and `CH` resources are limited to 300000 bytes including the HTTP header. A longer download is aborted
+  and the truncated data is used [boot]. Anything but status 200 leaves the resource empty [boot].
+- The bytes go unchanged to the audio chip [boot]. The bootcode itself plays MIDI and records IMA ADPCM WAV
+  [boot]; its simulator decodes MP3, and MP3 on the real chip is expected [?].
+- `ST <url>` streams instead of downloading first [boot]. Hutch does not use it.
+- Hutch sends `MU broadcast/hutch/loginsound`, `CH …`, `MW`, one per line, when a login sound exists.
+
 ## Choreography files (`.chor`)
 
 ```text
@@ -169,5 +180,6 @@ Playback pauses while audio buffers [boot].
 | URLs, `locate.jsp`, message scrambling, login format, `.chor` structure and tempo | consistent with the bootcode source |
 | `welcome.py` ear movement | uses the 17 positions: one forward turn in six steps; timing untested |
 | `choreography.Ear` names 0 = `LEFT` | may be swapped; no visible effect while both ears get the same commands |
+| Login sound (`MU` + `CH` + `MW`) | follows the bootcode source; not heard on a bunny |
 | `ping` pages, BOSH, XEP-0199 ping | not implemented |
 | Login with a stale password followed by re-registration | not covered by a test |

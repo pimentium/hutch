@@ -5,7 +5,7 @@ from hutch.config import Settings
 from hutch.devices import DeviceStore
 from hutch.httpServer import CreateApp
 from hutch.packets import BuildMessagePacket, DeobfuscateMessage, ParsePackets
-from hutch.welcome import BuildWelcome, WELCOME_PATH
+from hutch.welcome import BuildWelcome, BuildWelcomeProgram, LOGIN_SOUND_PATH, WELCOME_PATH
 
 MAC = "aabbccddeeff"
 
@@ -14,10 +14,13 @@ MAC = "aabbccddeeff"
 async def MakeClientFixture(tmp_path):
     clients = []
 
-    async def Make(bootcode=True):
+    async def Make(bootcode=True, sound=None):
         path = tmp_path / "bootcode.bin"
         path.write_bytes(b"BOOT")
-        settings = Settings(allowedDevices=frozenset({MAC}), publicHost="rabbit.example.test",
+        soundPath = tmp_path / "login.mp3"
+        if sound is not None:
+            soundPath.write_bytes(sound)
+        settings = Settings(loginSoundPath=soundPath, allowedDevices=frozenset({MAC}), publicHost="rabbit.example.test",
                             bootcodePath=path if bootcode else None, stateDir=tmp_path)
         client = TestClient(TestServer(CreateApp(settings, DeviceStore(settings.allowedDevices, tmp_path))))
         await client.start_server()
@@ -84,3 +87,20 @@ async def TestUnknownPaths(makeClient, path):
 async def TestLoginFailureReportIsAnswered(makeClient):
     client = await makeClient()
     assert (await client.get("/vl/sendMailXMPP.jsp?m=0019db9edbfa&d=x&r=y&v=1")).status == 200
+
+
+async def TestLoginSoundUrlAsBuiltByBootcode(makeClient):
+    client = await makeClient(sound=b"ID3fake-mp3")
+    locate = await (await client.get("/vl/locate.jsp", params={"sn": MAC})).text()
+    servers = dict(line.split(" ", 1) for line in locate.splitlines())
+    command, resource = BuildWelcomeProgram(True).splitlines()[0].split(" ")
+    url = _BootcodeResourceUrl(servers["broad"], resource)
+    assert (command, url) == ("MU", f"rabbit.example.test/broad/{LOGIN_SOUND_PATH}")
+    response = await client.get(url[url.index("/"):])
+    assert response.status == 200 and await response.read() == b"ID3fake-mp3"
+
+
+@pytest.mark.parametrize("sound", [None, b""])
+async def TestLoginSoundMissingOrEmpty(makeClient, sound):
+    client = await makeClient(sound=sound)
+    assert (await client.get(f"/broad/{LOGIN_SOUND_PATH}")).status == 404

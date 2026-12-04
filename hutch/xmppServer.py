@@ -12,7 +12,7 @@ from hutch import xmppAuth
 from hutch.config import Settings, TryNormalizeMac
 from hutch.devices import DeviceStore
 from hutch.packets import BuildInitPacket, BuildMessagePacket
-from hutch.welcome import WELCOME_PATH
+from hutch.welcome import BuildWelcomeProgram, HasLoginSound
 
 LOG = logging.getLogger("hutch.xmpp")
 
@@ -180,7 +180,8 @@ class BunnySession:
         await self._Send(stanza)
 
     async def PlayWelcome(self) -> None:
-        await self.SendPacket(BuildMessagePacket(f"CH broadcast/{WELCOME_PATH}\n"))
+        withSound = HasLoginSound(self._server.settings.loginSoundPath)
+        await self.SendPacket(BuildMessagePacket(BuildWelcomeProgram(withSound)))
 
     async def _Send(self, text: str) -> None:
         LOG.debug("Sending: %s", DescribeFrame(text))

@@ -38,6 +38,8 @@ Read before working:
 ## Design decisions
 - Security = MAC allowlist + the password the bunny registers on first contact (trust on first use),
   verified with DIGEST-MD5. A proxy can add rate limits, never encryption.
+- Login sound: `sounds/bunny3.mp3` by default, the owner's choice (`--login-sound` / `HUTCH_LOGIN_SOUND`), sent as `MU`, `CH`, `MW` with
+  the welcome show; the deployment packs `sounds/`. Keep it at most 290,000 bytes (the bootcode truncates).
 - XMPP is hand written (regex frame splitter): the dialect is not standard XMPP.
 - Welcome show: `CH broadcast/hutch/welcome.chor` sent on `unbind boot`, served at
   `/broad/hutch/welcome.chor` because `locate.jsp` announces `broad <public-host>/broad`.

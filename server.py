@@ -19,6 +19,7 @@ from hutch.config import Settings
 from hutch.devices import DeviceStore
 from hutch.httpServer import CreateApp
 from hutch.ready import WriteReadyFile
+from hutch.welcome import HasLoginSound, LOGIN_SOUND_MAX_BYTES
 from hutch.xmppServer import XmppServer
 
 LOG = logging.getLogger("hutch")
@@ -29,6 +30,19 @@ LOG_FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"
 LOG_FILE_MAX_BYTES = 5 * 1024 * 1024
 LOG_FILE_BACKUPS = 3
 EXIT_CONFIG_ERROR = 2  # start.sh does not restart on this status
+
+
+def LogLoginSound(path: Path | None) -> None:
+    """Say at startup which sound will be played, so a wrong path or a long file is noticed."""
+    if not HasLoginSound(path):
+        LOG.info("No login sound (no file at %s)", path)
+        return
+    size = path.stat().st_size
+    if size > LOGIN_SOUND_MAX_BYTES:
+        LOG.warning("Login sound %s has %d bytes: the bunny cuts it off after about %d",
+                    path, size, LOGIN_SOUND_MAX_BYTES)
+    else:
+        LOG.info("Login sound: %s (%d bytes)", path, size)
 
 
 async def RunServer(settings: Settings, stopEvent: asyncio.Event) -> None:
@@ -46,6 +60,7 @@ async def RunServer(settings: Settings, stopEvent: asyncio.Event) -> None:
                  settings.listenHost, httpPort, xmpp.port, len(settings.allowedDevices))
         if not settings.allowedDevices:
             LOG.warning("No allowed devices configured: every device will be refused")
+        LogLoginSound(settings.loginSoundPath)
         WriteReadyFile(settings.readyFile)  # both listeners are up: tell a supervisor (no-op without a ready file)
         await stopEvent.wait()
         LOG.info("Shutting down")

@@ -8,7 +8,7 @@ from aiohttp import web
 
 from hutch.config import Settings, TryNormalizeMac
 from hutch.devices import DeviceStore
-from hutch.welcome import BROAD_DIR, BuildWelcome, WELCOME_PATH
+from hutch.welcome import BROAD_DIR, BuildWelcome, HasLoginSound, LOGIN_SOUND_PATH, WELCOME_PATH
 
 LOG = logging.getLogger("hutch.http")
 SETTINGS_KEY = web.AppKey("settings", Settings)
@@ -46,6 +46,14 @@ async def Welcome(request: web.Request) -> web.Response:
     return web.Response(body=BuildWelcome(), content_type="application/octet-stream")
 
 
+async def LoginSound(request: web.Request) -> web.StreamResponse:
+    path = request.app[SETTINGS_KEY].loginSoundPath
+    if not HasLoginSound(path):
+        LOG.warning("The login sound was requested but there is no usable file")
+        return web.Response(status=404, text="Not Found")
+    return web.Response(body=path.read_bytes(), content_type="application/octet-stream")
+
+
 async def LoginFailed(request: web.Request) -> web.Response:
     """The bunny calls this when its XMPP login failed, just before it registers again."""
     LOG.warning("The bunny reports a failed login (sendMailXMPP.jsp)")
@@ -66,5 +74,6 @@ def CreateApp(settings: Settings, store: DeviceStore) -> web.Application:
     app.router.add_get("/vl/bc.jsp", Bootcode)
     app.router.add_get("/vl/sendMailXMPP.jsp", LoginFailed)
     app.router.add_get(f"/{BROAD_DIR}/{WELCOME_PATH}", Welcome)
+    app.router.add_get(f"/{BROAD_DIR}/{LOGIN_SOUND_PATH}", LoginSound)
     app.router.add_route("*", "/{tail:.*}", NotFound)
     return app

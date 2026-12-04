@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import re
+from dataclasses import replace
 
 import pytest
 
@@ -98,6 +99,22 @@ async def FullBoot(bunny):
     await bunny.Send('<iq type="get" id="5"><query xmlns="violet:iq:sources">'
                      '<packet xmlns="violet:packet" format="1.0"/></query></iq>')
     return await bunny.Recv("</iq>")
+
+
+async def TestBootWithLoginSoundPlaysItWithTheWelcome(env, tmp_path):
+    server, store, Connect = env
+    sound = tmp_path / "login.mp3"
+    sound.write_bytes(b"ID3fake-mp3")
+    server.settings = replace(server.settings, loginSoundPath=sound)
+    bunny = await Connect()
+    await FullBoot(bunny)
+    await bunny.Send("<iq type='set' id='6'><unbind xmlns='urn:ietf:params:xml:ns:xmpp-bind'>"
+                     "<resource>boot</resource></unbind></iq>")
+    text = await bunny.Recv("</message>")
+    packet = re.search(r"<packet[^>]*>(.*)</packet>", text).group(1)
+    (_, payload), = ParsePackets(base64.b64decode(packet))
+    assert DeobfuscateMessage(payload) == (
+        "MU broadcast/hutch/loginsound\nCH broadcast/hutch/welcome.chor\nMW\n")
 
 
 async def TestFullBootPlaysWelcome(env):

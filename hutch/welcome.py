@@ -1,8 +1,9 @@
-"""The 'welcome' show played when a bunny connects: full ear rotation and a colour sweep."""
+"""What a bunny does when it has connected: the login sound, a full ear rotation and a colour sweep."""
 
 from __future__ import annotations
 
 import colorsys
+from pathlib import Path
 
 from hutch.choreography import Choreography, Direction, Ear, Led
 
@@ -10,6 +11,9 @@ from hutch.choreography import Choreography, Direction, Ear, Led
 # locate.jsp, so "CH broadcast/<path>" is fetched from "<public host>/<BROAD_DIR>/<path>".
 BROAD_DIR = "broad"
 WELCOME_PATH = "hutch/welcome.chor"
+LOGIN_SOUND_PATH = "hutch/loginsound"  # no extension: the audio chip recognises the format from the bytes
+# The bootcode stops downloading a resource after 300000 bytes (HTTP header included) and plays what it got.
+LOGIN_SOUND_MAX_BYTES = 290_000
 WELCOME_TEMPO_MS = 100
 EAR_POSITIONS = 17  # positions per full turn, as counted by the bootcode (EARS_HOLES)
 EAR_STEPS = 6
@@ -22,6 +26,19 @@ LED_ORDER = [Led.BOTTOM, Led.RIGHT, Led.MIDDLE, Led.LEFT, Led.TOP]
 def _HueToRgb(hue: float, value: float) -> tuple[int, int, int]:
     red, green, blue = colorsys.hsv_to_rgb(hue % 1.0, 1.0, value)
     return int(red * 255), int(green * 255), int(blue * 255)
+
+
+def HasLoginSound(path: Path | None) -> bool:
+    return path is not None and path.is_file() and path.stat().st_size > 0
+
+
+def BuildWelcomeProgram(withSound: bool) -> str:
+    """The commands pushed to the bunny. It downloads every named file before it starts the first one."""
+    show = f"CH broadcast/{WELCOME_PATH}\n"
+    if not withSound:
+        return show
+    # MU starts the sound and goes on at once, so the show runs along with it; MW waits for the sound to end.
+    return f"MU broadcast/{LOGIN_SOUND_PATH}\n{show}MW\n"
 
 
 def BuildWelcome() -> bytes:

@@ -8,7 +8,7 @@ from hutch.packets import (
     PACKET_AMBIENT, PACKET_MESSAGE, PACKET_SLEEP, BuildInitPacket, BuildMessagePacket,
     DeobfuscateMessage, FramePackets, ObfuscateMessage, ParsePackets,
 )
-from hutch.welcome import BuildWelcome
+from hutch.welcome import BuildWelcome, BuildWelcomeProgram
 from hutch.xmppServer import XmppSplitter
 
 MAC = "aabbccddeeff"
@@ -151,3 +151,14 @@ def TestDeviceStore(tmp_path):
     assert (tmp_path / "devices.json").stat().st_mode & 0o777 == 0o600
     store.Forget(MAC)
     assert store.GetPassword(MAC) is None
+
+
+def TestWelcomeProgramWithoutSound():
+    assert BuildWelcomeProgram(False) == "CH broadcast/hutch/welcome.chor\n"
+
+
+def TestWelcomeProgramPlaysSoundAlongWithTheShow():
+    program = BuildWelcomeProgram(True)
+    assert program == "MU broadcast/hutch/loginsound\nCH broadcast/hutch/welcome.chor\nMW\n"
+    (_, payload), = ParsePackets(BuildMessagePacket(program))
+    assert DeobfuscateMessage(payload) == program

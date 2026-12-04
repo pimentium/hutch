@@ -31,6 +31,7 @@ OVERRIDES = {
     "logFile": "HUTCH_LOG_FILE",
     "accessLog": "HUTCH_ACCESS_LOG",
     "readyFile": "HUTCH_READY_FILE",
+    "loginSound": "HUTCH_LOGIN_SOUND",
 }
 
 
@@ -77,6 +78,10 @@ def BuildParser() -> argparse.ArgumentParser:
                          help="bootcode file served to the bunny [HUTCH_BOOTCODE_PATH]")
     devices.add_argument("--state-dir", dest="stateDir", metavar="DIR", type=_CliPath,
                          help="folder for device credentials [HUTCH_STATE_DIR, default data]")
+
+    devices.add_argument("--login-sound", dest="loginSound", metavar="FILE", type=_CliPath,
+                         help="sound the bunny plays after it connects; no sound if the file does not exist "
+                              "[HUTCH_LOGIN_SOUND, default sounds/bunny3.mp3 in the project folder]")
 
     logs = parser.add_argument_group("logging")
     logs.add_argument("--log-level", dest="logLevel", type=str.upper, choices=LOG_LEVELS,

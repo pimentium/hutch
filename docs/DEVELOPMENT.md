@@ -36,7 +36,7 @@ One process, one asyncio event loop, two listeners sharing one `DeviceStore`.
 | `hutch/devices.py` | allowlist and stored passwords (`data/devices.json`) |
 | `hutch/packets.py` | packet framing and message scrambling |
 | `hutch/choreography.py` | `.chor` builder |
-| `hutch/welcome.py` | the welcome show and its URL parts |
+| `hutch/welcome.py` | the welcome show, the login sound command and their URL parts |
 | `hutch/ready.py` | writes the ready file once both listeners run (container health) |
 
 `XmppServer.sessions` maps MAC → authenticated `BunnySession`; `SendPacket` and `PlayWelcome` are the hooks a
@@ -108,7 +108,7 @@ Expected log lines, in order. The first missing one shows where to look.
 | `Connection from …` (XMPP) | DNS name for `--public-host`, port 5222; look for `/http-bind` requests |
 | `Registered device` (first time) / `Device … authenticated` | login details; check `Authentication failed` |
 | `finished booting; playing welcome` | session dialogue differs from PROTOCOL.md |
-| `GET /broad/hutch/welcome.chor` | URL building or message delivery |
+| `GET /broad/hutch/welcome.chor` (and `/broad/hutch/loginsound`) | URL building or message delivery |
 
 Unknown requests are logged as `Unhandled request`. Check that port 80 is not taken by another program.
 
@@ -116,7 +116,7 @@ Unknown requests are logged as `Unhandled request`. Check that port 80 is not ta
 
 Built in the minions repository (role `hutch`, container, nginx, firewall); see README, "Deployment". What matters here:
 
-- The workflow packs `hutch/`, `server.py`, `requirements.txt`, `data/bootcode.bin` and `deps/` (libraries as prebuilt wheels for the
+- The workflow packs `hutch/`, `sounds/`, `server.py`, `requirements.txt`, `data/bootcode.bin` and `deps/` (libraries as prebuilt wheels for the
   server's Python, `PYTHONPATH=deps`) and uploads the tarball. The release is read-only on the server, so the sources are
   compiled in the workflow (`compileall --invalidation-mode unchecked-hash`): after changing a `.py` in a release by hand, delete its
   `.pyc`, or the old code runs.
@@ -131,10 +131,11 @@ Built in the minions repository (role `hutch`, container, nginx, firewall); see 
 2. Welcome show on hardware: confirm which ear is 0, LED order, and that the ears keep up with the speed.
 3. Test the stale-password → re-registration path.
 4. A way to forget a device without editing `data/devices.json` (`DeviceStore.Forget` exists, unused).
-5. `ping` pages (`rfid.jsp`, `record.jsp`, …) and button or ear events.
-6. Control API (play shows, set ears and LEDs, sound).
-7. Docker and nginx: done in the minions repository; first real deployment pending.
-8. Idea: a secret token in the server path (`host/vl/<token>`), within the 40-character field limit;
+5. Login sound on hardware: confirm that MP3 plays, together with the show.
+6. `ping` pages (`rfid.jsp`, `record.jsp`, …) and button or ear events.
+7. Control API (play shows, set ears and LEDs, sound).
+8. Docker and nginx: done in the minions repository; first real deployment pending.
+9. Idea: a secret token in the server path (`host/vl/<token>`), within the 40-character field limit;
    needs a check that the built-in firmware accepts it.
 
 ## Reference projects (study only, do not copy or depend on)

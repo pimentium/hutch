@@ -2,7 +2,7 @@
 
 A self-hosted server for the **Nabaztag:tag** (the 2008 Wi-Fi rabbit, stock firmware).
 Version 0.1: your bunny connects, authenticates, and plays a welcome show (full ear rotation + a rainbow
-sweep that fades out).
+sweep that fades out), together with a [login sound](#login-sound).
 
 > **Status: not yet tried on a real bunny.** Everything is tested with mocks and a scripted fake bunny
 > (see "What is verified" below). Expect to adjust details on first contact with the hardware.
@@ -20,7 +20,8 @@ More: [development guide](docs/DEVELOPMENT.md) · [protocol notes](docs/PROTOCOL
    password (first time only), logs in with SASL DIGEST-MD5, binds, asks for its initial state, then sends
    `unbind boot`.
 4. Hutch sends `CH broadcast/hutch/welcome.chor`. The bunny replaces `broadcast` with the `broad` value,
-   downloads `<host>/broad/hutch/welcome.chor` and plays it.
+   downloads `<host>/broad/hutch/welcome.chor` and plays it. With a login sound it also gets
+   `MU broadcast/hutch/loginsound`, and plays both at the same time.
 
 ## Security: read this
 
@@ -80,6 +81,28 @@ Both scripts accept the same server options; `start.sh` adds `--restart-delay SE
 
 To run once without restarts, use `.venv/bin/python server.py` with the same options.
 
+## Login sound
+
+The bunny plays `sounds/bunny3.mp3` together with the welcome show every time it finishes booting. To use another
+file, point `--login-sound` at it (for example `--login-sound sounds/bunny1.mp3`). If the file does not exist there
+is no sound.
+
+| Property | Use |
+|---|---|
+| Format | **MP3** (the audio chip should also play WAV and MIDI) |
+| Channels, rate, bit rate | mono, 44.1 kHz, 64 kbit/s |
+| Size | at most 290,000 bytes (about 35 seconds at 64 kbit/s); a longer file is cut off |
+| Tags | none: tags and cover art count against the size |
+
+Convert with [ffmpeg](https://ffmpeg.org):
+
+```bash
+ffmpeg -i input.wav -vn -map_metadata -1 -ac 1 -ar 44100 -b:a 64k -id3v2_version 0 sounds/mysound.mp3
+```
+
+The file is read at each boot of the bunny, so you can replace it without restarting. The volume is set on the
+bunny. The deployment packs the committed files in `sounds/`.
+
 ## Connecting your bunny
 
 - **Host name:** give `--public-host` a name that the bunny's DNS server resolves to your machine. A plain IP
@@ -118,6 +141,7 @@ variables against the project folder.
 | `--public-host` | `HUTCH_PUBLIC_HOST` | `localhost` | host name announced to the bunny (no port or path) |
 | `--allow-device MAC` (repeatable) | `HUTCH_ALLOWED_DEVICES` | empty | allowed bunnies; the option replaces the list |
 | `--bootcode FILE` | `HUTCH_BOOTCODE_PATH` | none | bootcode file to serve |
+| `--login-sound FILE` | `HUTCH_LOGIN_SOUND` | `sounds/bunny3.mp3` | sound played after the bunny connects, if the file exists |
 | `--state-dir DIR` | `HUTCH_STATE_DIR` | `data` | registered device credentials |
 | `--log-level LEVEL` | `HUTCH_LOG_LEVEL` | `INFO` | DEBUG, INFO, WARNING, ERROR or CRITICAL |
 | `--log-file FILE` | `HUTCH_LOG_FILE` | none | also log to a file (5 MB, 3 old files kept) |
@@ -131,7 +155,7 @@ variables against the project folder.
 Hutch runs on the owner's server in one Docker container that updates itself; the server side is in the
 [minions repository](https://github.com/pimentium/minions) (role `hutch`). On every push to `main`, the workflow
 `.github/workflows/deploy.yml` runs the tests, packs the release (`hutch/`, `server.py`, `requirements.txt`,
-`data/bootcode.bin` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
+`data/bootcode.bin`, `sounds/` and the libraries in `deps/`) and uploads it to the container's signed webhook. The container
 installs it, restarts hutch and goes back to the previous version when the new one does not become ready (hutch
 writes `HUTCH_READY_FILE` once HTTP and XMPP listen).
 
@@ -163,4 +187,4 @@ owner's network).
   `locate.jsp`, the show's URL and file structure, DNS lookup for XMPP, login and registration format, session
   order and message encoding. Details and confidence marks: [protocol notes](docs/PROTOCOL.md).
 - **Not verified on a real bunny:** all of the above, the first `bc.jsp` request (made by built-in firmware),
-  and how the show looks (ear movement, which ear is which, LED order, speed). The Docker deployment and its health check have not run on the real server yet.
+  how the show looks (ear movement, which ear is which, LED order, speed) and whether the login sound plays. The Docker deployment and its health check have not run on the real server yet.
