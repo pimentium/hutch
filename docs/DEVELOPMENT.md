@@ -111,7 +111,8 @@ projects label OpenJabNab's copy GPL-2.0, others call it proprietary.
 
 The tool only accepts the stock file (checksum) and overwrites bytes in place; each patch states the bytes it expects.
 `tests/test_bootcode.py` checks that the committed file matches the tool and interprets two of the patched functions
-with a very small interpreter of its own (not the bunny's virtual machine). The opcodes and the file layout are those
+with a very small interpreter of its own (not the bunny's virtual machine); the ear patch is checked by reading the
+constant it stores. The opcodes and the file layout are those
 of OpenJabNab's `bootcode/compiler/mtl_linux` (`vbc.h`, `vloader.c`, `vinterp.c`); no code from there is run or copied.
 Function numbers were identified by disassembling the stock file and comparing with the bootcode sources.
 
@@ -154,12 +155,13 @@ Built in the minions repository (role `hutch`, container, nginx, firewall); see 
 
 ## Open items
 
-1. Try the patched bootcode on the bunny: server restart, a longer outage, switching on while the server is away.
+1. Try the patched bootcode on the bunny: server restart, a longer outage, switching on while the server is away, and
+   turning an ear after a login and after a reconnect.
 2. Animations on hardware: confirm which ear is 0, LED order, and that the ears keep up with the speed.
 3. Test the stale-password → re-registration path.
 4. A way to forget a device without editing `data/devices.json` (`DeviceStore.Forget` exists, unused).
 5. On hardware: confirm that MP3 plays together with an animation, and that cron messages arrive.
-6. `ping` pages (`rfid.jsp`, `record.jsp`, …) and ear events.
+6. `ping` pages (`rfid.jsp`, `record.jsp`, …) and actions for ear moves (only logged).
 7. Control API (play shows, set ears and LEDs, sound).
 8. Docker and nginx: done in the minions repository; first real deployment pending.
 9. Idea: a secret token in the server path (`host/vl/<token>`), within the 40-character field limit;

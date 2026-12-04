@@ -8,8 +8,9 @@ hour from 10:00 to 23:00, and at midnight a chime with the ears laid horizontal.
 > **Status: early.** A real bunny has logged in and fetched its login sound and animation; most other behaviour is
 > only tested with mocks (see "What is verified" below).
 >
-> With the stock bootcode the bunny stayed offline after a server restart until it was unplugged. The patched
-> bootcode in `data/bunnycode.bin` is meant to fix that; it [has not been tried on a bunny yet](#server-restarts).
+> With the stock bootcode the bunny stayed offline after a server restart until it was unplugged, and under Hutch it
+> reported no ear moves. The patched bootcode in `data/bunnycode.bin` is meant to fix both; neither fix has been
+> confirmed on a bunny yet ([server restarts](#server-restarts), [the ears](#the-ears)).
 
 More: [development guide](docs/DEVELOPMENT.md) · [protocol notes](docs/PROTOCOL.md)
 
@@ -143,6 +144,17 @@ Hutch was not running. A bunny that is busy keeps the message for up to 5 minute
 on the head is pressed once, or twice within half a second, while the bunny is awake. The configured `hutch.yaml` plays `bunny1.mp3` and `bunny2.mp3`. On a double click
 the bunny first starts a chord of its own. A press while something is playing only stops it. Presses are ignored while
 the bunny sleeps. Holding the button records from the microphone; Hutch does not handle recordings.
+
+### The ears
+
+Turn an ear by hand, about a quarter turn, while the bunny is awake and idle. It lights up amber, 2 seconds after the
+ear stops it turns both ears to measure where they were, plays a short sound and reports the positions. Hutch logs
+`Ears moved on <mac>`; no actions can be configured for it.
+
+This needs the patched `data/bunnycode.bin` (unplug the bunny once after installing it). The stock bootcode starts
+watching the ears only when its wake-up ear turn has finished undisturbed: the login actions arrive during that turn,
+and a reconnect does not watch them again either. The patch also leaves the ears watched while the bunny sleeps, which
+Hutch never asks it to do. Taken from the bootcode source, **not yet tried on a bunny**.
 
 ### Tai chi
 

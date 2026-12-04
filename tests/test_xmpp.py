@@ -177,6 +177,17 @@ async def TestPressThatRunsNothing(env, tmp_path, frame, caplog):
     assert "Button click x" in caplog.text
 
 
+async def TestEarsTurnedByHandAreOnlyLogged(env, tmp_path, caplog):
+    caplog.set_level("INFO", logger="hutch.xmpp")
+    server, _, Connect = env
+    bunny = await _BootedBunnyWithButtonSounds(server, Connect, tmp_path)
+    await bunny.Send(f"<message from='{MAC}@h/idle' to='net.openjabnab.platform@h/services' id='9'>"
+                     "<ears xmlns=\"violet:nabaztag:ears\"><left>5</left><right>0</right></ears></message>")
+    await bunny.Send(f"<presence from='{MAC}@h/idle' id='42'></presence>")
+    assert "<message" not in await bunny.Recv("id='42'/>")
+    assert f"Ears moved on {MAC}" in caplog.text
+
+
 async def TestCronRuleReachesABootedBunny(env, caplog):
     server, store, Connect = env
     rule = server.events.cron[0]

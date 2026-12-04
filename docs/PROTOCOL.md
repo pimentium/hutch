@@ -83,14 +83,15 @@ This section describes the **stock** bootcode; Hutch serves a patched one.
 
 ### The patched bootcode
 
-`tools/patchBootcode.py` changes three functions of the stock file (identified by disassembly) [boot]. Not yet run
-on a bunny.
+`tools/patchBootcode.py` changes four functions of the stock file (identified by disassembly) [boot]. Not yet
+confirmed on a bunny.
 
 | Function | Stock | Patched |
 |---|---|---|
 | `XmppGateStreamClosed` | reboot | `XmppSessionIsDisconnected`: stop, wait 5 to 35 s, reconnect |
 | `XmppGateReconnect` | after the TCP retries, or without a TCP socket so far: BOSH | always TCP |
 | `_configcbhttp` (failed `locate.jsp`) | reboot | return; `runconfigwait` asks again after 10 s |
+| `earResetRun` (reset finished) | ears not watched (`EARSMODE_WAIT`) | watched (`EARSMODE_WAITANDDETECT`), see [Ears](#ears-turned-by-hand) |
 
 The reconnect routine is the one the stock firmware uses after a failed login or 60 s of silence, and it requests the
 `idle` resource again after a reconnect (`endSleep`), so `unbind boot` and the login actions are expected again.
@@ -150,6 +151,20 @@ The recording is the request body (IMA ADPCM WAV) [boot]; Hutch answers 404, so 
 click and double click end it and are reported **with an `<event/>` or `<event>id</event>` element** inside `<button>`;
 a long press does nothing. Asleep, presses are ignored [boot]. Hutch runs the `click.single` and `click.double`
 actions only for a report without `<event`, with `ttl='30'`.
+
+## Ears turned by hand
+
+- The motors' hole counter shows a hand move: more than 2 of the 17 holes on an ear whose motor is off [boot]. In
+  detection mode the bunny lights up amber, waits until the ear has been still for 2 s, turns the ears a full turn to
+  measure them and, in a state that takes input (idle, for example), plays a sound and sends
+  `<ears xmlns="violet:nabaztag:ears"><left>n</left><right>n</right></ears>` in a `<message>` [boot].
+- Every ear reset ends **without** detection. Stock enables it only in `_wakeupNow` (the step after the wake-up reset)
+  and at the end of a tai chi show [boot].
+- A program that arrives during the wake-up reset replaces that pending step, so `_wakeupNow` never runs. Hutch's
+  login actions, sent on `unbind boot`, arrive then [boot]. A reconnect (`stopEverythingAndResetToIdle`) resets the
+  ears and runs no wake-up step either [boot]. On the owner's bunny a moved ear produced no message [seen]; that this
+  is the reason is read from the source [boot].
+- Patched: a finished reset always enables detection, also the one before sleeping, where stock does not watch.
 
 ## Packets
 

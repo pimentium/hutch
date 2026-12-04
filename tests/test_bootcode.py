@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from tools.patchBootcode import (GATE_RECONNECT, GATE_STREAM_CLOSED, LOCATE_ANSWERED, PATCHED_FILE, PATCHES,
+from tools.patchBootcode import (EAR_RESET_RUN, GATE_RECONNECT, GATE_STREAM_CLOSED, LOCATE_ANSWERED, PATCHED_FILE, PATCHES,
                                  SESSION_DISCONNECTED, STOCK_FILE, BODY_START, FUNCTION_HEADER_BYTES, FunctionTable,
                                  Main, PatchBootcode)
 
@@ -111,6 +111,45 @@ def TestStockRebootsWhenLocateFails():
 def TestPatchedWaitsWhenLocateFails():
     calls, rebooted = Run(PATCHED, LOCATE_ANSWERED, ["request", None])
     assert not rebooted and Calls(calls) == []
+
+
+def Integer(image, position):
+    assert image[position] == INT
+    return int.from_bytes(image[position + 1:position + 5], "little")
+
+
+def Globals(image):
+    """The first globals of a bootcode, as far as they are plain integers or strings (enough for the ear modes)."""
+    end = BODY_START + int.from_bytes(image[BODY_START:BODY_START + 4], "little")
+    position = BODY_START + 4
+
+    def Value():
+        nonlocal position
+        header = int.from_bytes(image[position:position + 4], "little", signed=True)
+        position += 4
+        if header == -1:
+            return None
+        if not header & 1:
+            return header >> 1
+        if header & 2:
+            return tuple(Value() for _ in range(header >> 2))
+        position += header >> 2
+        return image[position - (header >> 2):position]
+
+    values = []
+    while position < end:
+        values.append(Value())
+    return values
+
+
+@pytest.mark.parametrize("image, mode", [(STOCK, 1), (PATCHED, 2)])  # EARSMODE_WAIT, EARSMODE_WAITANDDETECT
+def TestModeAfterAnEarReset(image, mode):
+    """The end of earResetRun: push the index of 'earsmode', push the new mode's constant, read it, store it."""
+    start = FunctionTable(image)[EAR_RESET_RUN]
+    assert Integer(image, start + 443) == 1013
+    assert Globals(image)[Integer(image, start + 448)] == mode
+    assert image[start + 453] == GETGLOBAL
+    assert Globals(image)[1006:1009] == [1, 2, 3]  # WAIT, WAITANDDETECT, DETECT
 
 
 @pytest.mark.parametrize("offset", [92, 216])

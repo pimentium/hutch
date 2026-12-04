@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Makes data/bunnycode.bin from the stock data/bootcode.bin: a lost connection no longer reboots the bunny.
+"""Makes data/bunnycode.bin from the stock data/bootcode.bin: no reboot on a lost connection, ear moves stay noticed.
 
 On the real bunny a software reboot leaves the Wi-Fi dead until it is power cycled, and the stock bootcode
-reboots whenever the XMPP connection closes. The patches change a few bytes inside existing functions of the
+reboots whenever the XMPP connection closes. It also notices an ear turned by hand only after the step that follows
+the wake-up ear reset, which a program arriving during the reset (our login actions) or a reconnect skips. The
+patches change a few bytes inside existing functions of the
 compiled program (nothing moves, the size stays the same). See docs/PROTOCOL.md, "The patched bootcode".
 
 File layout: "amber", 8 hex digits (body length), body, "Mind". Body: [u32 n][globals, n - 4 bytes]
@@ -32,6 +34,7 @@ GATE_STREAM_CLOSED = 228    # XmppGateStreamClosed(session, mode)
 SESSION_DISCONNECTED = 218  # XmppSessionIsDisconnected(session): reconnect after 5 to 35 s
 GATE_RECONNECT = 253        # XmppGateReconnect(session, displayLeds)
 LOCATE_ANSWERED = 383       # _configcbhttp(request, answer): the answer of locate.jsp
+EAR_RESET_RUN = 309         # earResetRun(): turns the ears until their zero position is found
 
 
 @dataclass(frozen=True)
@@ -56,6 +59,9 @@ PATCHES = (
     # push 0 in place of the reboot's result; jump to where the reboot would have gone on
     Patch(LOCATE_ANSWERED, 120, bytes.fromhex("0358fe0704035467fb1388"), bytes.fromhex("02001c8000") + bytes(6),
           "a failed locate.jsp: the bootcode's 10 s timeout asks again instead of rebooting"),
+    # The last step, 'earsmode = EARSMODE_WAIT', pushes global 1006; global 1007 is EARSMODE_WAITANDDETECT.
+    Patch(EAR_RESET_RUN, 448, bytes.fromhex("03ee030000"), bytes.fromhex("03ef030000"),
+          "a finished ear reset: notice ears turned by hand from then on"),
 )
 
 

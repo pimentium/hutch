@@ -61,6 +61,8 @@ Read before working:
   stock `data/bootcode.bin`; never edit either by hand (a test compares them). The deployment ships only
   `data/bunnycode.bin`; the server's setup (minions repository, role `hutch`) must name that file.
   `data/bootcode.ojn.bin` is OpenJabNab's own patched build, unused, without these patches. Never send the bunny the reboot packet (type 9).
+- Owner's decision (2026-12): also patched so that every finished ear reset watches for ears turned by hand (stock:
+  Hutch's login actions and every reconnect left them unwatched). Ear moves are only logged.
 
 ## Commands
 - Run: `./start.sh --help`
@@ -70,5 +72,6 @@ Read before working:
 Version 0.1. The test suite passes with mocks and a fake bunny. On the real bunny, login and the download of the
 login sound and animation have been seen in the server log (2026-12-04).
 A server restart left the stock bootcode's bunny offline until power cycled; the patched bootcode is meant to fix
-that and **has not run on the bunny yet** (docs/PROTOCOL.md, "The patched bootcode").
+that, and the ear patch is meant to make ear moves reported (none was on the real bunny). **Neither patch is confirmed
+on the bunny yet** (docs/PROTOCOL.md, "The patched bootcode").
 Repository: github.com/pimentium/hutch.
