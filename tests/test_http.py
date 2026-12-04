@@ -79,3 +79,8 @@ async def TestWelcomeUrlAsBuiltByBootcode(makeClient):
 async def TestUnknownPaths(makeClient, path):
     client = await makeClient()
     assert (await client.get(path)).status == 404
+
+
+async def TestLoginFailureReportIsAnswered(makeClient):
+    client = await makeClient()
+    assert (await client.get("/vl/sendMailXMPP.jsp?m=0019db9edbfa&d=x&r=y&v=1")).status == 200

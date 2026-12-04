@@ -46,6 +46,12 @@ async def Welcome(request: web.Request) -> web.Response:
     return web.Response(body=BuildWelcome(), content_type="application/octet-stream")
 
 
+async def LoginFailed(request: web.Request) -> web.Response:
+    """The bunny calls this when its XMPP login failed, just before it registers again."""
+    LOG.warning("The bunny reports a failed login (sendMailXMPP.jsp)")
+    return web.Response(text="")
+
+
 async def NotFound(request: web.Request) -> web.Response:
     # Logged on purpose: it shows what a real bunny asks for that we do not implement yet.
     LOG.warning("Unhandled request: %s %s", request.method, request.path)
@@ -58,6 +64,7 @@ def CreateApp(settings: Settings, store: DeviceStore) -> web.Application:
     app[STORE_KEY] = store
     app.router.add_get("/vl/locate.jsp", Locate)
     app.router.add_get("/vl/bc.jsp", Bootcode)
+    app.router.add_get("/vl/sendMailXMPP.jsp", LoginFailed)
     app.router.add_get(f"/{BROAD_DIR}/{WELCOME_PATH}", Welcome)
     app.router.add_route("*", "/{tail:.*}", NotFound)
     return app

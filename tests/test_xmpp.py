@@ -136,6 +136,16 @@ async def TestWrongPasswordRejected(env):
     assert "not-authorized" in await Login(second, password="deadbeef0000")
 
 
+async def TestConnectionStaysOpenAfterFailedLoginSoTheBunnyCanRegisterAgain(env):
+    _, store, Connect = env
+    second = await Connect()
+    await second.Send(HEADER)
+    await second.Recv("</stream:features>")
+    assert "not-authorized" in await Login(second, password="deadbeef0000")
+    await second.Send("<iq type='get' id='r1'><query xmlns='violet:iq:register'/></iq>")
+    assert "violet:iq:register" in await second.Recv("</iq>")
+
+
 async def TestSecondRegistrationRejected(env):
     _, store, Connect = env
     first = await Connect()

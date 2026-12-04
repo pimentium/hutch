@@ -287,7 +287,10 @@ class BunnySession:
         if not allowed or password is None or not xmppAuth.VerifyResponse(parsed, password, self._nonce):
             LOG.warning("Authentication failed")
             await self._Send(f"<failure xmlns='{SASL_NS}'><not-authorized/></failure>")
-            return False
+            # Stay connected, as a Jabber server does: the bunny reacts to the failure by warning the web
+            # server and registering again, and it needs the stream for that (or it closes it itself).
+            self._stage = Stage.AUTH
+            return True
         self.mac = mac
         await self._Send(f"<challenge xmlns='{SASL_NS}'>"
                          f"{xmppAuth.BuildRspAuth(parsed, password)}</challenge>")
